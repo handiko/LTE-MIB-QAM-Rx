@@ -203,7 +203,7 @@ class lte_mib_qam(gr.top_block, Qt.QWidget):
 
         self.rtl.set_sample_rate(0, rtl_rate)
         self.rtl.set_frequency(0, f_lte)
-        self.rtl.set_frequency_correction(0, (ppm + 0*f_lte))
+        self.rtl.set_frequency_correction(0, ppm)
         self.set_rtl_bias(bool(False))
         self._rtl_gain_value = gain
         self.set_rtl_gain_mode(0, bool(False))
@@ -231,7 +231,7 @@ class lte_mib_qam(gr.top_block, Qt.QWidget):
         self.mras.enable_axis_labels(True)
         self.mras.set_x_label("subframe")
         self.mras.set_x_range(0.0, 10.0)
-        self.mras.set_y_label("frames")
+        self.mras.set_y_label("rows (80 ms apart)")
         self.mras.set_y_range(0.0, 200.0)
 
         labels = ['', '', '', '', '',
@@ -275,8 +275,8 @@ class lte_mib_qam(gr.top_block, Qt.QWidget):
         self.gras.enable_axis_labels(True)
         self.gras.set_x_label("sub-carrier")
         self.gras.set_x_range(-36.0, 37.0)
-        self.gras.set_y_label("")
-        self.gras.set_y_range(0.0, 20.0)
+        self.gras.set_y_label("OFDM symbol")
+        self.gras.set_y_range(0.0, 280.0)
 
         labels = ['', '', '', '', '',
             '', '', '', '', '']
@@ -689,7 +689,7 @@ class lte_mib_qam(gr.top_block, Qt.QWidget):
     def set_ppm(self, ppm):
         self.ppm = ppm
         Qt.QMetaObject.invokeMethod(self._ppm_line_edit, "setText", Qt.Q_ARG("QString", eng_notation.num_to_str(self.ppm)))
-        self.rtl.set_frequency_correction(0, (self.ppm + 0*self.f_lte))
+        self.rtl.set_frequency_correction(0, self.ppm)
 
     def get_grid_floor(self):
         return self.grid_floor
@@ -711,7 +711,6 @@ class lte_mib_qam(gr.top_block, Qt.QWidget):
         self.f_lte = f_lte
         Qt.QMetaObject.invokeMethod(self._f_lte_line_edit, "setText", Qt.Q_ARG("QString", eng_notation.num_to_str(self.f_lte)))
         self.rtl.set_frequency(0, self.f_lte)
-        self.rtl.set_frequency_correction(0, (self.ppm + 0*self.f_lte))
         self.spec.set_frequency_range(self.f_lte, self.samp_rate)
 
     def get_chan_taps(self):

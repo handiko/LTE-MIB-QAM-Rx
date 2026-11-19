@@ -6,7 +6,9 @@ options:
     cmake_opt: ''
     comment: ''
     copyright: ''
-    description: 'LTE downlink, centre 6 resource blocks with an RTL-SDR: PSS/SSS cell ID, MIB, PCFICH, and PDSCH constellations classified per resource block (QPSK..256QAM). Stock blocks + 2 EPBs + Python Module.'
+    description: 'LTE downlink, centre 6 resource blocks with an RTL-SDR: PSS/SSS
+      cell ID, MIB, PCFICH, and PDSCH constellations classified per resource block
+      (QPSK..256QAM). Stock blocks + 2 EPBs + Python Module.'
     gen_cmake: 'On'
     gen_linking: dynamic
     generate_options: qt_gui
@@ -28,1186 +30,83 @@ options:
     bus_sink: false
     bus_source: false
     bus_structure: null
-    coordinate:
-    - 8
-    - 8
+    coordinate: [8, 8]
     rotation: 0
     state: enabled
+
 blocks:
-- name: lte
-  id: epy_module
+- name: cfo_hz
+  id: variable_qtgui_range
   parameters:
-    comment: |-
-      LTE centre-6-RB library: PSS/SSS, CRS, PBCH/MIB, PCFICH, PDSCH QAM classifier.
-      Optional: pip install pycrate (prints the MIB as ASN.1)
-    source_code: |
-      """LTE downlink 'centre-6-RB' receiver library (3GPP TS 36.211 / 36.212 / 36.331), normal cyclic prefix.
-
-      Used in GRC as a Python Module block with id `lte`. Pure numpy; pycrate optional (prints the MIB as ASN.1).
-      Sees the central 72 sub-carriers (1.08 MHz) of any LTE carrier at 1.92 MS/s:
-        PSS/SSS -> physical cell ID, CRS -> channel per antenna port, PBCH -> MIB (bandwidth, PHICH, SFN, ports),
-        PCFICH (when one of its REGs falls in the centre) -> CFI, and a blind classifier for the PDSCH resource
-        blocks in the centre: transmission scheme (single port / transmit diversity / precoded rank 1 / blind
-        rank 1) and modulation (QPSK / 16 / 64 / 256-QAM) per PRB pair, so each constellation can be displayed.
-      Tuning, filtering, resampling, FFT and sub-carrier selection are stock GNU Radio blocks."""
-      import numpy as np
-
-      FS = 1.92e6
-      NFFT = 128
-      SF_LEN = 1920
-      FRAME_LEN = 19200
-      CP = [10, 9, 9, 9, 9, 9, 9] * 2
-      SYM_START = np.concatenate(([0], np.cumsum([c + NFFT for c in CP])[:-1])).astype(int)
-      WIN_START = SYM_START + np.array(CP)
-      BACKOFF = 2
-      PSS_SYM = 6                                       # last symbol of slot 0 (and slot 10)
-      KEEP_OFFSET = 28                                  # stock Keep M in N: bins 28..100 after fftshift (73, DC = 36)
-      NSC = 72
-      FPOS = np.concatenate((np.arange(-36, 0), np.arange(1, 37))).astype(float)   # true bin of each used sub-carrier
-
-      # ----------------------------------------------------------------------------------- generic helpers
-      _gold_cache = {}
-
-
-      def gold(c_init, n):
-          key = (int(c_init), int(n))
-          v = _gold_cache.get(key)
-          if v is not None:
-              return v
-          nc, tot = 1600, n + 1600
-          x1 = np.zeros(tot + 31, np.uint8)
-          x2 = np.zeros(tot + 31, np.uint8)
-          x1[0] = 1
-          x2[:31] = [(int(c_init) >> i) & 1 for i in range(31)]
-          for i in range(tot):
-              x1[i + 31] = x1[i + 3] ^ x1[i]
-              x2[i + 31] = x2[i + 3] ^ x2[i + 2] ^ x2[i + 1] ^ x2[i]
-          c = (x1[nc:nc + n] ^ x2[nc:nc + n]).astype(np.uint8)
-          if len(_gold_cache) > 3000:
-              _gold_cache.clear()
-          _gold_cache[key] = c
-          return c
-
-
-      def crc_remainder(bits, poly, L):
-          bits = np.atleast_2d(bits).astype(np.int64)
-          reg = np.zeros(bits.shape[0], np.int64)
-          top, mask = 1 << (L - 1), (1 << L) - 1
-          for i in range(bits.shape[1]):
-              fb = ((reg & top) > 0).astype(np.int64) ^ bits[:, i]
-              reg = ((reg << 1) & mask) ^ (fb * poly)
-          return ((reg[:, None] >> np.arange(L - 1, -1, -1)) & 1).astype(np.uint8)
-
-
-      CRC16 = 0x1021
-
-
-      def bits_to_int(b):
-          v = 0
-          for x in b:
-              v = (v << 1) | int(x)
-          return v
-
-
-      _POLY = (0x6D, 0x4F, 0x57)
-
-
-      def _parity(x):
-          return bin(x).count('1') & 1
-
-
-      def conv_encode(bits):
-          bits = list(bits)
-          sr = 0
-          for b in bits[-6:]:
-              sr = (sr << 1) | b
-          out = []
-          for b in bits:
-              sr = ((sr << 1) | b) & 0x7F
-              out += [_parity(sr & p) for p in _POLY]
-          return np.array(out, np.uint8)
-
-
-      _NS = np.arange(64)
-      _P0 = _NS >> 1
-      _P1 = _P0 | 32
-      _S0 = np.array([[1 - 2 * _parity((((p << 1) | (ns & 1)) & 0x7F) & q) for q in _POLY] for ns, p in zip(_NS, _P0)], float)
-      _S1 = np.array([[1 - 2 * _parity((((p << 1) | (ns & 1)) & 0x7F) & q) for q in _POLY] for ns, p in zip(_NS, _P1)], float)
-
-
-      def viterbi_tb(llr):
-          llr = np.atleast_2d(llr)
-          H, n3 = llr.shape
-          L = n3 // 3
-          r = llr.reshape(H, L, 3)
-          W = min(L, 96)
-          ext = np.concatenate((r[:, L - W:], r, r[:, :W]), axis=1)
-          T = ext.shape[1]
-          M = np.zeros((H, 64))
-          dec = np.zeros((T, H, 64), bool)
-          for t in range(T):
-              m0 = M[:, _P0] + ext[:, t] @ _S0.T
-              m1 = M[:, _P1] + ext[:, t] @ _S1.T
-              d = m1 > m0
-              dec[t] = d
-              M = np.where(d, m1, m0)
-              M -= M.max(axis=1, keepdims=True)
-          st = np.argmax(M, axis=1)
-          bits = np.zeros((H, T), np.uint8)
-          hidx = np.arange(H)
-          for t in range(T - 1, -1, -1):
-              bits[:, t] = st & 1
-              st = (st >> 1) | (dec[t, hidx, st].astype(int) << 5)
-          return bits[:, W:W + L]
-
-
-      _PERM_CC = [1, 17, 9, 25, 5, 21, 13, 29, 3, 19, 11, 27, 7, 23, 15, 31,
-                  0, 16, 8, 24, 4, 20, 12, 28, 2, 18, 10, 26, 6, 22, 14, 30]
-      _rm_cache = {}
-
-
-      def rm_conv_map(D, E):
-          key = (D, E)
-          if key in _rm_cache:
-              return _rm_cache[key]
-          nrows = (D - 1) // 32 + 1
-          nd = nrows * 32 - D
-          w = []
-          for s in range(3):
-              for j in range(32):
-                  for i in range(nrows):
-                      pos = i * 32 + _PERM_CC[j]
-                      w.append(-1 if pos < nd else (pos - nd) * 3 + s)
-          w = [x for x in w if x >= 0]
-          idx = np.array([w[k % len(w)] for k in range(E)])
-          _rm_cache[key] = idx
-          return idx
-
-
-      def rm_conv_rx(llr_e, D):
-          llr_e = np.atleast_2d(llr_e)
-          idx = rm_conv_map(D, llr_e.shape[1])
-          out = np.zeros((llr_e.shape[0], 3 * D))
-          for h in range(llr_e.shape[0]):
-              np.add.at(out[h], idx, llr_e[h])
-          return out
-
-
-      def sfbc_eq(ya, yb, h0a, h0b, h1a, h1b):
-          """Exact 2x2 solve of one SFBC pair: ya = h0a x0 - h1a x1*, yb = h0b x1 + h1b x0*.
-          Returns (x0, x1, noise gain v0, v1)."""
-          a, b, c, d = h0a, -h1a, np.conj(h1b), np.conj(h0b)
-          det = a * d - b * c
-          det = np.where(np.abs(det) < 1e-15, 1e-15, det)
-          x0 = (d * ya - b * np.conj(yb)) / det
-          x1 = np.conj((-c * ya + a * np.conj(yb)) / det)
-          v0 = (np.abs(d) ** 2 + np.abs(b) ** 2) / np.abs(det) ** 2
-          v1 = (np.abs(c) ** 2 + np.abs(a) ** 2) / np.abs(det) ** 2
-          return x0, x1, v0, v1
-
-
-      def txd_eq(y, H, ports):
-          """Transmit-diversity combining of a RE sequence y (len divisible by 2 / 4) with per-port channels
-          H (4, len). Returns (symbols, noise gain)."""
-          n = len(y)
-          z = np.empty(n, complex)
-          v = np.empty(n)
-          if ports == 2:
-              x0, x1, v0, v1 = sfbc_eq(y[0::2], y[1::2], H[0, 0::2], H[0, 1::2], H[1, 0::2], H[1, 1::2])
-              z[0::2], z[1::2], v[0::2], v[1::2] = x0, x1, v0, v1
-          else:                                       # SFBC-FSTD: (4i, 4i+1) on ports 0/2, (4i+2, 4i+3) on ports 1/3
-              for off, (pa, pb) in ((0, (0, 2)), (2, (1, 3))):
-                  ia, ib = np.arange(off, n, 4), np.arange(off + 1, n, 4)
-                  x0, x1, v0, v1 = sfbc_eq(y[ia], y[ib], H[pa, ia], H[pa, ib], H[pb, ia], H[pb, ib])
-                  z[ia], z[ib], v[ia], v[ib] = x0, x1, v0, v1
-          return z * np.sqrt(2), v * 2
-
-
-      def qpsk_llr(z):
-          out = np.empty(2 * len(z))
-          out[0::2] = z.real
-          out[1::2] = z.imag
-          return out
-
-
-      # ----------------------------------------------------------------------------------- PSS / SSS
-      PSS_ROOT = [25, 29, 34]
-
-
-      def pss_seq(nid2):
-          u = PSS_ROOT[nid2]
-          n = np.arange(62)
-          d = np.where(n < 31, np.exp(-1j * np.pi * u * n * (n + 1) / 63), np.exp(-1j * np.pi * u * (n + 1) * (n + 2) / 63))
-          return d
-
-
-      def seq62_to_72(d):
-          """62-long PSS/SSS sequence -> 72 used sub-carriers (5 empty on each side)."""
-          x = np.zeros(72, complex)
-          x[5:67] = d
-          return x
-
-
-      def pss_time(nid2, cp=9):
-          bins = np.zeros(NFFT, complex)
-          k = np.concatenate((np.arange(-31, 0), np.arange(1, 32)))
-          bins[k % NFFT] = pss_seq(nid2)
-          v = np.fft.ifft(bins) * NFFT
-          t = np.concatenate((v[-cp:], v))
-          return t / np.sqrt(np.sum(np.abs(t) ** 2))
-
-
-      def _mseq(taps, n=31):
-          x = [0, 0, 0, 0, 1]
-          while len(x) < n:
-              i = len(x) - 5
-              x.append(sum(x[i + t] for t in taps) % 2)
-          return 1 - 2 * np.array(x[:n])
-
-
-      _ST = _mseq((2, 0))
-      _CT = _mseq((3, 0))
-      _ZT = _mseq((4, 2, 1, 0))
-
-
-      def sss_seq(nid1, nid2, sf5):
-          qp = nid1 // 30
-          q = (nid1 + qp * (qp + 1) // 2) // 30
-          mp = nid1 + q * (q + 1) // 2
-          m0 = mp % 31
-          m1 = (m0 + mp // 31 + 1) % 31
-          n = np.arange(31)
-          s0, s1 = _ST[(n + m0) % 31], _ST[(n + m1) % 31]
-          c0, c1 = _CT[(n + nid2) % 31], _CT[(n + nid2 + 3) % 31]
-          z0, z1 = _ZT[(n + m0 % 8) % 31], _ZT[(n + m1 % 8) % 31]
-          d = np.empty(62)
-          if not sf5:
-              d[0::2], d[1::2] = s0 * c0, s1 * c1 * z0
-          else:
-              d[0::2], d[1::2] = s1 * c0, s0 * c1 * z1
-          return d
-
-
-      _SSS_BANK = {}
-
-
-      def sss_bank(nid2):
-          if nid2 not in _SSS_BANK:
-              _SSS_BANK[nid2] = np.array([[sss_seq(n1, nid2, h) for h in (0, 1)] for n1 in range(168)])   # (168, 2, 62)
-          return _SSS_BANK[nid2]
-
-
-      # ----------------------------------------------------------------------------------- CRS
-      def crs_positions(pci, port, ns, l):
-          """Window column indices (0..71) and CRS values of `port` in slot ns, symbol l (of the slot), or None."""
-          vs = pci % 6
-          if port in (0, 1):
-              if l == 0:
-                  v = 0 if port == 0 else 3
-              elif l == 4:
-                  v = 3 if port == 0 else 0
-              else:
-                  return None
-          else:
-              if l != 1:
-                  return None
-              v = 3 * (ns % 2) + (0 if port == 2 else 3)
-          cols = 6 * np.arange(12) + (v + vs) % 6
-          c = gold(1024 * (7 * (ns + 1) + l + 1) * (2 * pci + 1) + 2 * pci + 1, 2 * 220)
-          m = np.arange(12) + 104                           # centre 6 RBs <-> m' = 104 .. 115 for any bandwidth
-          val = ((1 - 2.0 * c[2 * m]) + 1j * (1 - 2.0 * c[2 * m + 1])) / np.sqrt(2)
-          return cols, val
-
-
-      _crs_cache = {}
-
-
-      def crs_table(pci, port):
-          """[(t (0..139), cols, values)] for one frame."""
-          key = (pci, port)
-          if key not in _crs_cache:
-              out = []
-              for ns in range(20):
-                  for l in range(7):
-                      r = crs_positions(pci, port, ns, l)
-                      if r is not None:
-                          out.append((ns * 7 + l, r[0], r[1]))
-              _crs_cache[key] = out
-          return _crs_cache[key]
-
-
-      def crs_mask(pci, ports):
-          """(140, 72) bool: REs used by CRS of `ports` antenna ports."""
-          m = np.zeros((140, NSC), bool)
-          for p in range(ports):
-              for t, cols, _ in crs_table(pci, p):
-                  m[t, cols] = True
-          return m
-
-
-      def chest(G, pci, port):
-          """Frame-wide channel estimate for one CRS port: common phase drift, per-pilot-sub-carrier average,
-          interpolation over the true bin positions, common linear trend in time. Returns (H (140,72), nvar, power)."""
-          tab = crs_table(pci, port)
-          t = np.concatenate([np.full(12, tt) for tt, _, _ in tab]).astype(float)
-          k = np.concatenate([c for _, c, _ in tab])
-          h = np.concatenate([G[tt, c] * np.conj(v) for tt, c, v in tab])
-          # drift: consecutive pilots on the same sub-carrier
-          acc, dts = 0j, []
-          for q in np.unique(k):
-              sel = np.where(k == q)[0]
-              acc += np.sum(h[sel[1:]] * np.conj(h[sel[:-1]]))
-              dts.append(np.mean(np.diff(t[sel])) if len(sel) > 1 else 7)
-          w = np.angle(acc) / np.mean(dts)
-          hd = h * np.exp(-1j * w * t)
-          kp = np.unique(k)
-          Hk = np.array([hd[k == q].mean() for q in kp])
-          fp = FPOS[kp]
-          beta = np.angle(np.sum(Hk[1:] * np.conj(Hk[:-1]) ** 1)) / np.mean(np.diff(fp))
-          Rk = Hk * np.exp(-1j * beta * fp)
-          R = np.interp(FPOS, fp, Rk.real) + 1j * np.interp(FPOS, fp, Rk.imag)
-          for side in (FPOS < fp[0], FPOS > fp[-1]):
-              if np.any(side):
-                  a, b = (0, 1) if side[0] else (-2, -1)
-                  sl = (Rk[b] - Rk[a]) / (fp[b] - fp[a])
-                  R[side] = Rk[a] + sl * (FPOS[side] - fp[a])
-          Hf = R * np.exp(1j * beta * FPOS)
-          idx = np.searchsorted(kp, k)
-          ratio = hd / Hk[idx]
-          tm = t.mean()
-          A = np.vstack((np.ones(len(t)), t - tm)).T
-          coef = np.linalg.lstsq(A, ratio, rcond=None)[0]
-          fit = (coef[0] + coef[1] * (t - tm)) * Hk[idx]
-          nvar = max(np.sum(np.abs(hd - fit) ** 2) / max(len(h) - len(kp) - 2, 1), 1e-12)
-          tt = np.arange(140)[:, None]
-          H = (coef[0] + coef[1] * (tt - tm)) * Hf[None, :] * np.exp(1j * w * tt)
-          return H, nvar, float(np.mean(np.abs(Hk) ** 2))
-
-
-      # ----------------------------------------------------------------------------------- PBCH / MIB
-      def cpe_correct(G, H, pci, ports):
-          """Common phase error per OFDM symbol (RTL phase noise, residual CFO wobble): measured on every CRS symbol
-          against the frame-wide channel model, interpolated to all 140 symbols and folded into H (in place)."""
-          ts, ph = [], []
-          for t in range(140):
-              acc = 0j
-              for p in range(ports):
-                  for tt, cols, val in crs_by_t(pci, p).get(t, ()):
-                      acc += np.vdot(H[p][t, cols] * val, G[t, cols])
-              if acc != 0:
-                  ts.append(t)
-                  ph.append(np.angle(acc))
-          if len(ts) < 2:
-              return
-          ph = np.unwrap(ph)
-          phi = np.interp(np.arange(140), ts, ph)
-          rot = np.exp(1j * phi)[:, None]
-          for p in range(ports):
-              H[p] = H[p] * rot
-
-
-      _crs_t_cache = {}
-
-
-      def crs_by_t(pci, port):
-          key = (pci, port)
-          if key not in _crs_t_cache:
-              d = {}
-              for t, cols, val in crs_table(pci, port):
-                  d.setdefault(t, []).append((t, cols, val))
-              _crs_t_cache[key] = d
-          return _crs_t_cache[key]
-
-
-      def pbch_re(pci):
-          """(t, col) of the 240 PBCH REs of subframe 0 (slot 1, symbols 0..3), k first then l."""
-          out = []
-          for l in range(4):
-              for j in range(NSC):
-                  if l in (0, 1) and (j - pci % 6) % 3 == 0:
-                      continue
-                  out.append((7 + l, j))
-          return out
-
-
-      CRC_MASK = {1: np.zeros(16, np.uint8), 2: np.ones(16, np.uint8), 4: np.array([0, 1] * 8, np.uint8)}
-      BW_RB = [6, 15, 25, 50, 75, 100]
-
-
-      def parse_mib(b):
-          b = [int(x) for x in b]
-          return {'n_rb': BW_RB[bits_to_int(b[0:3])], 'phich_dur': ['normal', 'extended'][b[3]],
-                  'phich_res': ['1/6', '1/2', '1', '2'][bits_to_int(b[4:6])], 'sfn8': bits_to_int(b[6:14]),
-                  'sib1_br': bits_to_int(b[14:19]), 'si_unchanged_br': b[19], 'spare': b[20:24]}
-
-
-      def mib_asn(bits):
-          try:
-              from pycrate_asn1dir import RRCLTE
-              M = RRCLTE.EUTRA_RRC_Definitions.BCCH_BCH_Message
-              v = bits_to_int(bits)
-              M.from_uper(v.to_bytes(3, 'big'))
-              return M.to_asn1()
-          except Exception:
-              return None
-
-
-      # ----------------------------------------------------------------------------------- PCFICH
-      CFI_CW = [np.array([[0, 1, 1], [1, 0, 1], [1, 1, 0]][i] * 11)[:32] for i in range(3)]
-
-
-      def pcfich_regs(pci, n_rb):
-          """For each of the 4 PCFICH quadruplets: start sub-carrier k (carrier-wide) of its REG in symbol 0."""
-          kbar = 6 * (pci % (2 * n_rb))
-          return [(kbar + (i * n_rb // 2) * 6) % (12 * n_rb) for i in range(4)]
-
-
-      # ----------------------------------------------------------------------------------- precoders
-      CB2 = np.array([[1, 1], [1, -1], [1, 1j], [1, -1j]]) / np.sqrt(2)
-      _U4 = [[1, -1, -1, -1], [1, -1j, 1, 1j], [1, 1, -1, 1], [1, 1j, 1, -1j],
-             [1, (-1 - 1j) / np.sqrt(2), -1j, (1 - 1j) / np.sqrt(2)], [1, (1 - 1j) / np.sqrt(2), 1j, (-1 - 1j) / np.sqrt(2)],
-             [1, (1 + 1j) / np.sqrt(2), -1j, (-1 + 1j) / np.sqrt(2)], [1, (-1 + 1j) / np.sqrt(2), 1j, (1 + 1j) / np.sqrt(2)],
-             [1, -1, 1, 1], [1, -1j, -1, -1j], [1, 1, 1, -1], [1, 1j, -1, 1j],
-             [1, -1, -1, 1], [1, -1, 1, -1], [1, 1, -1, -1], [1, 1, 1, 1]]
-
-
-      def _cb4():
-          out = []
-          for u in _U4:
-              u = np.array(u, complex)[:, None]
-              W = np.eye(4) - 2 * (u @ u.conj().T) / (u.conj().T @ u)[0, 0]
-              out.append(W[:, 0] / 2)
-          return np.array(out)
-
-
-      CB4 = _cb4()
-
-      # ----------------------------------------------------------------------------------- QAM
-      QAM_M = [4, 16, 64, 256]
-
-
-      def qam_levels(M):
-          m = int(np.sqrt(M))
-          lv = np.arange(-(m - 1), m, 2, dtype=float)
-          return lv / np.sqrt(2 * (M - 1) / 3)
-
-
-      QAM_LV = {M: qam_levels(M) for M in QAM_M}
-      QAM_FLOOR = {M: 2 * (QAM_LV[M][1] - QAM_LV[M][0]) ** 2 / 12 for M in QAM_M}
-      QAM_NAME = {4: 'QPSK', 16: '16QAM', 64: '64QAM', 256: '256QAM'}
-
-
-      def qam_slice(z, M):
-          lv = QAM_LV[M]
-          d = lv[1] - lv[0]
-          hi = len(lv) - 1
-          re = np.rint((z.real - lv[0]) * (1 / d))
-          im = np.rint((z.imag - lv[0]) * (1 / d))
-          np.clip(re, 0, hi, out=re)
-          np.clip(im, 0, hi, out=im)
-          return (re * d + lv[0]) + 1j * (im * d + lv[0])
-
-
-      def qam_fit(z, M, it=3):
-          """Decision-directed complex gain fit to M-QAM. Returns (normalised symbols, EVM (linear))."""
-          z = z / (np.sqrt(np.mean(np.abs(z) ** 2)) + 1e-12)
-          for _ in range(it):
-              q = qam_slice(z, M)
-              g = np.vdot(q, z) / (np.vdot(q, q).real + 1e-12)
-              z = z / (g + 1e-12)
-          q = qam_slice(z, M)
-          return z, float(np.mean(np.abs(z - q) ** 2))
-
-
-      def qam_fit_rows(Z, W, M, it=3):
-          """Row-wise qam_fit for a padded matrix Z with validity mask W."""
-          n = W.sum(1)
-          rms = np.sqrt((np.abs(Z) ** 2 * W).sum(1) / n)
-          Z = Z / (rms[:, None] + 1e-12)
-          for _ in range(it):
-              Q = qam_slice(Z, M)
-              g = (np.conj(Q) * Z * W).sum(1) / ((np.abs(Q) ** 2 * W).sum(1) + 1e-12)
-              Z = Z / (g[:, None] + 1e-12)
-          Q = qam_slice(Z, M)
-          return Z, (np.abs(Z - Q) ** 2 * W).sum(1) / n
-
-
-      ACCEPT = {4: 0.35, 16: 0.4, 64: 0.65, 256: 0.4}     # 64QAM down to ~20 dB MER; 256QAM only when crisp (>28 dB)
-
-
-      def classify(z):
-          """Smallest QAM order whose grid the symbols fit much tighter than chance.
-          Returns (M or None, normalised symbols, EVM, score = EVM / floor)."""
-          best = None
-          for M in QAM_M:
-              zz, evm = qam_fit(z, M)
-              r = evm / QAM_FLOOR[M]
-              if r < ACCEPT[M]:
-                  return M, zz, evm, r
-              if best is None or r < best[3]:
-                  best = (None, zz, evm, r)
-          return best
-
-
-      def blind_rank1(y, h0):
-          """Rank-1 transmission with unknown precoding/beamforming: remove the common delay slope with the
-          port-0 phase, then a single complex gain from the 4th-power (square-QAM) phase and the RMS."""
-          z = y * np.exp(-1j * np.angle(h0))
-          m4 = np.mean(z ** 4)
-          ph = np.angle(-m4) / 4
-          return z * np.exp(-1j * ph)
-
-
-      # ----------------------------------------------------------------------------------- front end
-      _CP_IDX = np.concatenate([(s // 14) * SF_LEN + SYM_START[s % 14] + np.arange(2, CP[s % 14]) for s in range(140)])
-
-
-      class Sync(object):
-          """PSS acquisition (3 roots x CFO grid), then per-frame timing (PSS) and CFO (cyclic prefix) tracking.
-          Outputs 10 ms frames of 140 x 128 samples, CP removed. The frame starts at a PSS; whether that PSS was
-          subframe 0 or 5 is decided later by the SSS in the decoder."""
-
-          def __init__(self, cfo_span=10000.0, cfo_step=1000.0, log=print):
-              self.log = log
-              self.tpl = [pss_time(n) for n in range(3)]
-              self.cfo_span, self.cfo_step = cfo_span, cfo_step
-              self.reset()
-
-          def reset(self):
-              self.buf = np.zeros(0, np.complex64)
-              self.buf0 = 0
-              self.locked = False
-              self.cfo = 0.0
-              self.phase = 0.0
-              self.next_start = 0
-              self.tacc = 0.0
-              self.misses = 0
-              self.epoch = getattr(self, 'epoch', 0)
-              self.seq = 0
-              self.last = None
-              self.fails = 0
-              self.mstat = []
-
-          def _pss_metric(self, x, pos, nid2, rng_=3):
-              t = self.tpl[nid2]
-              L = len(t)
-              cs = {}
-              for d in range(-rng_, rng_ + 1):
-                  seg = x[pos + d: pos + d + L]
-                  if len(seg) < L or pos + d < 0:
-                      continue
-                  cs[d] = abs(np.vdot(t, seg)) ** 2 / (np.vdot(seg, seg).real + 1e-20)
-              if not cs:
-                  return 0.0, 0.0
-              d = max(cs, key=cs.get)
-              frac = 0.0
-              if d - 1 in cs and d + 1 in cs:
-                  a, b0, c = cs[d - 1], cs[d], cs[d + 1]
-                  den = a - 2 * b0 + c
-                  if den < 0:
-                      frac = 0.5 * (a - c) / den
-              return cs[d], d + frac
-
-          def _cp_cfo(self, x):
-              """Residual CFO from cyclic-prefix correlation over one frame (x starts at the frame start)."""
-              a = x[_CP_IDX]
-              b = x[_CP_IDX + NFFT]
-              return np.angle(np.vdot(a, b)) * FS / (2 * np.pi * NFFT)
-
-          def _acquire(self):
-              need = 2 * FRAME_LEN + 200
-              if len(self.buf) < need:
-                  return False
-              x = self.buf[:need].astype(complex)
-              L = len(self.tpl[0])
-              nfft = 1 << int(np.ceil(np.log2(len(x) + L)))
-              df = FS / nfft
-              X = np.fft.fft(x, nfft)
-              e = np.convolve(np.abs(x) ** 2, np.ones(L))[L - 1:len(x)] + 1e-20
-              good = getattr(self, 'good', None)            # (root, cfo, metric) of the last stable lock
-              if good is not None and self.fails < 3:
-                  span = (good[1] - 1500, good[1] + 1500)
-                  roots = [good[0]]
-              else:
-                  span = (-self.cfo_span, self.cfo_span)
-                  roots = [0, 1, 2]
-              step = max(1, int(round(min(self.cfo_step, 500.0 if self.last else self.cfo_step) / df)))
-              ks = np.arange(int(np.ceil(span[0] / df)), int(np.floor(span[1] / df)) + 1, step)
-              base = np.arange(nfft)
-              P = FRAME_LEN // 2
-              best = (0, 0, 0, 0, 0)
-              for r in roots:
-                  Tf = np.fft.fft(np.conj(self.tpl[r][::-1]), nfft)
-                  for c0 in range(0, len(ks), 8):
-                      kk = ks[c0:c0 + 8]
-                      C = np.fft.ifft(X[(base[None, :] + kk[:, None]) % nfft] * Tf[None, :], axis=1)[:, L - 1:len(x)]
-                      M = np.abs(C) ** 2 / e[None, :]
-                      nf = M.shape[1] // P
-                      F = M[:, :nf * P].reshape(len(kk), nf, P).mean(1)
-                      h, i = np.unravel_index(int(np.argmax(F)), F.shape)
-                      if F[h, i] > best[0]:
-                          best = (F[h, i], i, kk[h] * df, F[h, i] / (np.median(F[h]) + 1e-20), r)
-              pk, i, f, ratio, r = best
-              if ratio < 15 or pk < 0.05:
-                  self.fails += 1
-                  self.log('[sync] searching... best PSS metric %.3f (ratio %.1f) at CFO %+.0f Hz' % (pk, ratio, f))
-                  drop = FRAME_LEN
-                  self.buf = self.buf[drop:]
-                  self.buf0 += drop
-                  return False
-              n = np.arange(len(x))
-              xc = x * np.exp(-2j * np.pi * f * n / FS)
-              m1, d = self._pss_metric(xc, i, r, 6)
-              pos = i + int(round(d))
-              start = pos - SYM_START[PSS_SYM]
-              while start < 0:
-                  start += P
-              if start + FRAME_LEN + NFFT < len(xc):
-                  res = self._cp_cfo(xc[start:])
-                  if abs(res) < 0.75 * self.cfo_step:          # only trust the CP estimate as a refinement
-                      f += res
-              if good is not None and self.fails < 3 and m1 < 0.5 * good[2]:
-                  self.fails += 1                             # much weaker than the lock we lost: not trusted
-                  self.log('[sync] re-acquisition too weak (metric %.2f vs %.2f before), retrying' % (m1, good[2]))
-                  self.buf = self.buf[FRAME_LEN:]
-                  self.buf0 += FRAME_LEN
-                  return False
-              self.cfo, self.nid2 = f, r
-              self.next_start = self.buf0 + start
-              self.phase = -2 * np.pi * self.cfo * start / FS
-              self.thr = max(0.25 * m1, 0.03)
-              self.locked = True
-              self.misses = 0
-              self.last = (r, self.cfo)
-              self.fails = 0
-              self.epoch += 1
-              self.seq = self.epoch * 1000000
-              self.log('[sync] PSS found: N_ID2 = %d, metric %.2f, CFO %+.1f Hz (%+.2f ppm at 900 MHz), frame start at sample %d'
-                       % (r, m1, self.cfo, self.cfo / 900.0, self.next_start))
-              return True
-
-          def half_shift(self):
-              """Request from the decoder (SSS said the PSS we locked on was subframe 5): move the frame grid
-              by 5 ms. Applied at the next frame; frames after it carry seq + 500000."""
-              self.want_half = True
-
-          def feed(self, samples):
-              self.buf = np.concatenate((self.buf, np.asarray(samples, np.complex64)))
-              out = []
-              while True:
-                  if getattr(self, 'want_half', False) and self.locked:
-                      self.want_half = False
-                      self.next_start += FRAME_LEN // 2
-                      self.phase = (self.phase - 2 * np.pi * self.cfo * (FRAME_LEN // 2) / FS) % (2 * np.pi)
-                      if self.seq % 1000000 < 500000:
-                          self.seq += 500000
-                      self.log('[sync] frame grid moved by 5 ms (subframe 0 now starts each frame)')
-                  if not self.locked:
-                      if not self._acquire():
-                          break
-                      continue
-                  rel = self.next_start - self.buf0
-                  if rel < BACKOFF:
-                      self.next_start += FRAME_LEN
-                      continue
-                  if len(self.buf) < rel + FRAME_LEN + NFFT + 8:
-                      break
-                  seg = self.buf[rel - BACKOFF: rel + FRAME_LEN + 8].astype(complex)
-                  ph = self.phase - 2 * np.pi * self.cfo * (np.arange(len(seg)) - BACKOFF) / FS
-                  x = seg * np.exp(1j * ph)
-                  m_a, d_a = self._pss_metric(x, BACKOFF + SYM_START[PSS_SYM], self.nid2)
-                  m_b, d_b = self._pss_metric(x, BACKOFF + SF_LEN * 5 + SYM_START[PSS_SYM], self.nid2)
-                  m, delta = (m_a + m_b) / 2, (d_a + d_b) / 2
-                  cfo_res = self._cp_cfo(x[BACKOFF:])
-                  idx = (np.arange(140) // 14) * SF_LEN + WIN_START[np.arange(140) % 14]
-                  frame = np.stack([x[i: i + NFFT] for i in idx]).astype(np.complex64)
-                  out.append((frame, {'seq': self.seq, 'cfo': self.cfo, 'pss': m, 'nid2': self.nid2}))
-                  self.mstat = (self.mstat + [m])[-500:]
-                  if self.seq % 500 == 499:
-                      self.log('[sync] locked: PSS metric avg %.2f (min %.2f), CFO %+.1f Hz'
-                               % (np.mean(self.mstat), np.min(self.mstat), self.cfo))
-                      if np.min(self.mstat) > 0.5 * np.mean(self.mstat):
-                          self.good = (self.nid2, self.cfo, float(np.mean(self.mstat)))
-                  self.seq += 1
-                  step = 0
-                  if m > self.thr:
-                      self.misses = 0
-                      self.cfo += 0.3 * float(np.clip(cfo_res, -300.0, 300.0))   # a sample slip cannot fling the CFO
-                      self.tacc += 0.4 * delta
-                      step = int(np.round(self.tacc))
-                      self.tacc -= step
-                  else:
-                      self.misses += 1
-                  adv = FRAME_LEN + step
-                  self.phase = (self.phase - 2 * np.pi * self.cfo * adv / FS) % (2 * np.pi)
-                  self.next_start += adv
-                  if self.misses > 10:
-                      self.log('[sync] PSS lost, re-acquiring')
-                      keep = max(self.next_start - self.buf0, 0)
-                      self.buf = self.buf[keep:]
-                      self.buf0 += keep
-                      self.locked = False
-                      continue
-                  drop = self.next_start - self.buf0 - 4 * NFFT
-                  if drop > 0:
-                      self.buf = self.buf[drop:]
-                      self.buf0 += drop
-              return out
-
-
-      # ----------------------------------------------------------------------------------- decoder
-      CLASS_ID = {None: 5, 4: 1, 16: 2, 64: 3, 256: 4}
-
-
-      class Decoder(object):
-          """Input: one frame of 140 x 73 FFT bins (stock FFT + Keep 73 in 128, DC in the middle) per call.
-          Callbacks: log(str), msg(str) for the text port, const(name, z) for constellation plots, vec(name, v)."""
-
-          CLASSIFY_EVERY = 8          # PDSCH classification on every 8th frame (CPU); statistics are sampled
-          REPORT = 62                 # classified frames between [pdsch] summaries (~5 s)
-
-          def __init__(self, log=print, msg=None, const=None, vec=None, req=None):
-              self.log = log
-              self.req = req              # callback to the Sync block (half-frame shift), or None
-              self.msg = msg or (lambda s: None)
-              self.const = const or (lambda name, z: None)
-              self.vec = vec or (lambda name, v: None)
-              self.st_reset()
-              self.reset()
-
-          def reset(self):
-              self.nid2 = None
-              self.n2acc = np.zeros(3)
-              self.n2cnt = 0
-              self.sss_acc = None
-              self.sss_cnt = 0
-              self.pci = None
-              self.shift = None
-              self.prev = None
-              self.pbch_buf = []
-              self.mib = None
-              self.mib_bits = None
-              self.ports = None
-              self.o = None
-              self.mib_fail = 0
-              self.frames = 0
-              self._re_cache = {}
-              self.asked = False
-
-          def st_reset(self):
-              self.st = {'pairs': 0, 'data': 0, 'cls': {k: 0 for k in (4, 16, 64, 256, None)},
-                         'evm': {k: [] for k in (4, 16, 64, 256)}, 'scheme': {}, 'cfi': {}, 'frames': 0, 'pwr': {}}
-
-          # ------------------------------------------------------------ cell search
-          def _cell_search(self, G):
-              if self.nid2 is None:
-                  for t in (PSS_SYM, 70 + PSS_SYM):
-                      y = G[t]
-                      for r in range(3):
-                          d = seq62_to_72(pss_seq(r))
-                          # coherent over neighbouring sub-carriers: sum of products of adjacent pairs
-                          p = y * np.conj(d)
-                          self.n2acc[r] += abs(np.sum(p[1:] * np.conj(p[:-1])))
-                  self.n2cnt += 1
-                  if self.n2cnt >= 4:
-                      self.nid2 = int(np.argmax(self.n2acc))
-                  return
-              bank = sss_bank(self.nid2)                     # (168, 2, 62)
-              d = pss_seq(self.nid2)
-              sc = np.zeros((168, 2))
-              for half, t in ((0, PSS_SYM), (1, 70 + PSS_SYM)):
-                  h = G[t, 5:67] / d
-                  s = G[t - 1, 5:67] * np.conj(h) / (np.abs(h) ** 2 + 1e-12)
-                  corr = bank @ s.real                          # (168, 2): which SSS (sf0 / sf5) sits here
-                  # shift 0: symbol 5 holds sf0-SSS, symbol 75 holds sf5-SSS; shift 1: the other way round
-                  sc[:, 0] += corr[:, half]
-                  sc[:, 1] += corr[:, 1 - half]
-              self.sss_acc = sc if self.sss_acc is None else self.sss_acc + sc
-              self.sss_cnt += 1
-              if self.sss_cnt >= 4:
-                  a = self.sss_acc
-                  n1, sh = np.unravel_index(int(np.argmax(a)), a.shape)
-                  ratio = a[n1, sh] / (np.median(np.abs(a)) + 1e-12)
-                  if ratio > 6:
-                      self.pci = 3 * int(n1) + self.nid2
-                      self.shift = int(sh)
-                      self.msg('Cell found: PCI = %d (N_ID1 %d, N_ID2 %d), normal cyclic prefix' % (self.pci, n1, self.nid2))
-                      self.log('[cell] PCI %d: SSS %.1fx the median; frame boundary %s' % (
-                          self.pci, ratio, 'as synchronised' if sh == 0 else 'is 5 ms later than the sync block assumed'))
-                  elif self.sss_cnt > 40:
-                      self.sss_acc, self.sss_cnt = None, 0
-
-          # ------------------------------------------------------------ PBCH
-          def _pbch_llr(self, entry, ports):
-              y, Hs, nv = entry
-              if ports == 1:
-                  z = y * np.conj(Hs[0]) / nv
-                  return qpsk_llr(z), y / Hs[0]
-              z, v = txd_eq(y, Hs, ports)
-              return qpsk_llr(z / (v * nv)), z
-
-          def _pbch(self, G, seq):
-              re = pbch_re(self.pci)
-              ts = np.array([r[0] for r in re])
-              js = np.array([r[1] for r in re])
-              Hs = np.stack([self.H[p][ts, js] for p in range(4)])
-              nv = self.nvar[0]
-              self.pbch_buf = (self.pbch_buf + [(seq, (G[ts, js], Hs, nv))])[-8:]
-              last = self.pbch_buf[-1][0]
-              if self.mib is not None and (last + self.o + 1) % 4:
-                  return
-              hyps = [(p, o) for p in (1, 2, 4) for o in range(4)] if self.mib is None else [(self.ports, self.o)]
-              rows, meta = [], []
-              for p, o in hyps:
-                  acc = np.zeros(1920)
-                  n = 0
-                  for s, e in self.pbch_buf:
-                      if (s + o) // 4 != (last + o) // 4:
-                          continue
-                      b = (s + o) % 4
-                      c = 1.0 - 2.0 * gold(self.pci, 1920)[480 * b:480 * b + 480]
-                      acc[480 * b:480 * b + 480] += self._pbch_llr(e, p)[0] * c
-                      n += 1
-                  if n:
-                      rows.append(rm_conv_rx(acc[None, :], 40)[0])
-                      meta.append((p, o, n))
-              if not rows:
-                  return
-              bits = viterbi_tb(np.array(rows))
-              rem = crc_remainder(bits[:, :24], CRC16, 16)
-              found = None
-              for h, (p, o, n) in enumerate(meta):
-                  if np.all((rem[h] ^ CRC_MASK[p]) == bits[h, 24:]):
-                      found = (p, o, n, bits[h, :24])
-                      break
-              if found is None:
-                  if self.mib is not None:
-                      self.mib_fail += 1
-                      if self.mib_fail > 4:
-                          self.log('[pbch] MIB lost, searching again')
-                          self.mib = None
-                  return
-              p, o, n, b = found
-              self.mib_fail = 0
-              m = parse_mib(b)
-              first = self.mib is None
-              self.ports, self.o, self.mib = p, o, m
-              sfn = (m['sfn8'] << 2) | ((last + o) % 4)
-              self.sfn_off = (sfn - last) % 1024
-              _, disp = self._pbch_llr(self.pbch_buf[-1][1], p)
-              self.const('pbch', disp)
-              if self.mib_bits is None or tuple(b[:6]) + tuple(b[14:]) != tuple(self.mib_bits[:6]) + tuple(self.mib_bits[14:]):
-                  self.mib_bits = b
-                  self._on_mib(sfn, n)
-
-          def _on_mib(self, sfn, n):
-              m = self.mib
-              self.k0 = 6 * m['n_rb'] - 36
-              self.prb_of = (self.k0 + np.arange(NSC)) // 12
-              self.prbs = sorted(set(self.prb_of))
-              self.crsm = crs_mask(self.pci, self.ports)
-              self._re_cache = {}
-              regs = pcfich_regs(self.pci, m['n_rb'])
-              self.pcfich_vis = [(i, k - self.k0) for i, k in enumerate(regs) if 0 <= k - self.k0 <= NSC - 6]
-              bw = {6: 1.4, 15: 3, 25: 5, 50: 10, 75: 15, 100: 20}[m['n_rb']]
-              txt = ['MIB  (decoded from %d frame%s, CRC mask -> %d antenna port%s)' % (n, '' if n == 1 else 's', self.ports,
-                                                                                     '' if self.ports == 1 else 's'),
-                     '  dl-Bandwidth = n%d  ->  %g MHz carrier, %d resource blocks (this receiver sees the middle 6)' % (
-                         m['n_rb'], bw, m['n_rb']),
-                     '  phich-Config = %s duration, Ng = %s' % (m['phich_dur'], m['phich_res']),
-                     '  systemFrameNumber = %d   (8 bits in the MIB = %d, 2 bits from the 40 ms PBCH cycle)' % (sfn, m['sfn8']),
-                     '  schedulingInfoSIB1-BR = %d  ->  %s' % (m['sib1_br'], 'LTE-M (eMTC) supported on this cell'
-                                                             if m['sib1_br'] else 'no LTE-M (eMTC) on this cell'),
-                     '  PCFICH: %d of its 4 REGs fall in the centre%s' % (
-                         len(self.pcfich_vis), ' -> CFI decodable' if self.pcfich_vis else ' -> control region assumed 3 symbols')]
-              a = mib_asn(self.mib_bits)
-              if a:
-                  txt.append('  ASN.1: ' + ' '.join(a.split()))
-              self.msg('\n'.join(txt))
-              self.log('[pbch] ' + ' | '.join(t.strip() for t in txt))
-
-          # ------------------------------------------------------------ PCFICH
-          def _cfi(self, G, sf):
-              if not self.pcfich_vis:
-                  return None
-              ns = 2 * sf
-              c = gold((ns // 2 + 1) * (2 * self.pci + 1) * 512 + self.pci, 32)
-              score = np.zeros(3)
-              t = sf * 14
-              for i, j0 in self.pcfich_vis:
-                  cols = [j for j in range(j0, j0 + 6) if (j - self.pci % 6) % 3 != 0]
-                  y = G[t, cols]
-                  Hs = np.stack([self.H[p][t, cols] for p in range(4)])
-                  if self.ports == 1:
-                      z = y / Hs[0]
-                  else:
-                      z, _ = txd_eq(y, Hs, self.ports)
-                  llr = qpsk_llr(z) * (1 - 2.0 * c[8 * i:8 * i + 8])
-                  for q in range(3):
-                      score[q] += np.sum(llr * (1 - 2.0 * CFI_CW[q][8 * i:8 * i + 8]))
-              q = int(np.argmax(score))
-              srt = np.sort(score)
-              if srt[-1] - srt[-2] < 0.3 * abs(srt[-1]) or srt[-1] <= 0:
-                  return None
-              return q + 1
-
-          # ------------------------------------------------------------ PDSCH classifier
-          def _re_sets(self, sf, l0):
-              """[(prb slot index, tt, jj)] PDSCH REs of each centre PRB in subframe sf (cached)."""
-              key = (sf, l0)
-              c = self._re_cache.get(key)
-              if c is None:
-                  ts = [sf * 14 + l for l in range(l0, 14)]
-                  if sf in (0, 5):
-                      ts = [t for t in ts if t % 14 not in (5, 6)]
-                  if sf == 0:
-                      ts = [t for t in ts if t % 14 not in (7, 8, 9, 10)]
-                  c = []
-                  for pi, prb in enumerate(self.prbs):
-                      cols = np.where(self.prb_of == prb)[0]
-                      idx = [(t, j) for t in ts for j in cols if not self.crsm[t, j]]
-                      if len(idx) >= 24:
-                          tt = np.array([a for a, _ in idx])
-                          jj = np.array([b for _, b in idx])
-                          txd_ok = all(np.sum(tt == t) % (2 if self.ports == 2 else 4) == 0 for t in np.unique(tt))
-                          c.append((pi, tt, jj, txd_ok))
-                  self._re_cache[key] = c
-              return c
-
-          def _pdsch(self, G, nf):
-              P = self.ports
-              Hall = np.stack([self.H[p] for p in range(max(P, 1))] + [self.H[0]] * (4 - max(P, 1)))
-              modmap = np.zeros((10, 7))
-              items = []                                   # (sf, pi, [(name, z)])
-              cb = None if P == 1 else (CB2 if P == 2 else CB4)
-              for sf in range(10):
-                  cfi = self._cfi(G, sf)
-                  if cfi is not None:
-                      self.st['cfi'][cfi] = self.st['cfi'].get(cfi, 0) + 1
-                  l0 = cfi if cfi is not None else (3 if self.mib['n_rb'] > 10 else 4)
-                  for pi, tt, jj, txd_ok in self._re_sets(sf, l0):
-                      y = G[tt, jj]
-                      H = Hall[:, tt, jj]
-                      self.st['pairs'] += 1
-                      pwr = np.mean(np.abs(y) ** 2) / (np.mean(np.abs(H[0]) ** 2) + 1e-12)
-                      if pwr < 0.12:
-                          continue
-                      self.st['data'] += 1
-                      c = []
-                      if P == 1:
-                          c.append(('single port', y / H[0]))
-                      else:
-                          if txd_ok:
-                              c.append(('transmit diversity', txd_eq(y, H, P)[0]))
-                          he = cb @ H[:P]                      # (n_pmi, n_re)
-                          for i in range(len(cb)):
-                              c.append(('precoded rank 1, PMI %d' % i, y / (he[i] + 1e-12)))
-                      c.append(('blind rank 1', blind_rank1(y, H[0])))
-                      items.append((sf, pi, c, pwr))
-              if items:
-                  # every hypothesis of every PRB pair as one padded matrix
-                  rows = [(n, i, name, z) for n, (_, _, c, _) in enumerate(items) for i, (name, z) in enumerate(c)]
-                  Lm = max(len(r[3]) for r in rows)
-                  Z = np.zeros((len(rows), Lm), np.complex64)
-                  W = np.zeros((len(rows), Lm), bool)
-                  for r, (_, _, _, z) in enumerate(rows):
-                      Z[r, :len(z)] = z
-                      W[r, :len(z)] = True
-                  score = np.full(len(rows), np.inf)          # best fit to any QAM order, relative to its grid
-                  for M in QAM_M:
-                      score = np.minimum(score, qam_fit_rows(Z, W, M, 0)[1] / QAM_FLOOR[M])
-                  owner = np.array([r[0] for r in rows])
-                  sel = []
-                  for n in range(len(items)):
-                      rr = np.where(owner == n)[0]
-                      sel += list(rr[np.argsort(score[rr])[:2]])
-                  sel = np.array(sel)
-                  Zs, Ws = Z[sel], W[sel]
-                  acc = np.full(len(sel), -1)
-                  zout = Zs.copy()
-                  evms = np.zeros(len(sel))
-                  ratio_any = np.full(len(sel), np.inf)
-                  for mi, M in enumerate(QAM_M):
-                      todo = acc < 0
-                      if not np.any(todo):
-                          break
-                      zf, e = qam_fit_rows(Zs[todo], Ws[todo], M, 2)
-                      r = e / QAM_FLOOR[M]
-                      ix = np.where(todo)[0]
-                      ok = r < ACCEPT[M]
-                      acc[ix[ok]] = mi
-                      zout[ix] = zf
-                      evms[ix] = e
-                      ratio_any[ix] = np.minimum(ratio_any[ix], r)
-                  for n, (sf, pi, c, pwr) in enumerate(items):
-                      k = np.where(owner[sel] == n)[0]
-                      good = [q for q in k if acc[q] >= 0]
-                      q = min(good, key=lambda q: (acc[q], evms[q] / QAM_FLOOR[QAM_M[acc[q]]])) if good else k[0]
-                      M = QAM_M[acc[q]] if acc[q] >= 0 else None
-                      z = zout[q][Ws[q]]
-                      self.st['cls'][M] = self.st['cls'].get(M, 0) + 1
-                      modmap[sf, pi] = CLASS_ID[M]
-                      if M is not None:
-                          self.st['evm'][M].append(evms[q])
-                          self.st['pwr'].setdefault(M, []).append(pwr)
-                          name = rows[sel[q]][2]
-                          self.st['scheme'][name] = self.st['scheme'].get(name, 0) + 1
-                      self.zbuf[M].append(z)
-              self.vec('modmap', modmap.ravel())
-              for M in (4, 16, 64, 256, None):
-                  if self.zbuf[M] and sum(len(z) for z in self.zbuf[M]) >= (300 if M is None else 400):
-                      self.const({4: 'qpsk', 16: 'qam16', 64: 'qam64', 256: 'qam256', None: 'other'}[M],
-                                 np.concatenate(self.zbuf[M])[-1500:])
-                      self.zbuf[M] = []
-
-          # ------------------------------------------------------------ control region display
-          def _control(self, G):
-              if self.ports is None:
-                  return
-              zs = []
-              for sf in range(10):
-                  t = sf * 14
-                  for l in range(2):
-                      cols = np.array([j for j in range(NSC) if not self.crsm[t + l, j]])
-                      if self.ports == 1:
-                          z = G[t + l, cols] / self.H[0][t + l, cols]
-                      else:
-                          n = len(cols) - len(cols) % 4
-                          cols = cols[:n]
-                          z, _ = txd_eq(G[t + l, cols], np.stack([self.H[p][t + l, cols] for p in range(4)]), self.ports)
-                      zs.append(z)
-              z = np.concatenate(zs)
-              z = z[np.abs(z) > 0.4]                          # REs actually carrying PDCCH/PHICH/PCFICH (empty ones ~ noise)
-              if len(z):
-                  self.const('control', z / np.sqrt(np.mean(np.abs(z) ** 2)) * 1.0)
-
-          # ------------------------------------------------------------ main entry
-          def feed_frame(self, G73, seq):
-              ep = seq // 1000000
-              if ep != getattr(self, 'epoch', ep):
-                  self.log('[decoder] sync re-acquired: restarting cell search')
-                  self.reset()
-              self.epoch = ep
-              G = np.delete(np.asarray(G73), 36, axis=1)
-              prev, self.prev = self.prev, G
-              if self.pci is None:
-                  self._cell_search(G)
-                  if self.pci is None or self.shift == 0:
-                      return
-                  return
-              if self.shift == 1 and self.req is not None:
-                  if not getattr(self, 'asked', False):
-                      self.req('half')
-                      self.asked = True
-                  if seq % 1000000 < 500000:
-                      return                                  # old grid: wait for the re-timed frames
-                  self.shift = 0
-              if self.shift == 1:                             # no feedback path: stitch two frames
-                  if prev is None:
-                      return
-                  G = np.concatenate((prev[70:], G[:70]))
-                  seq -= 1
-              self.frames += 1
-              if self.mib is not None:
-                  pb = (seq + self.o + 1) % 4 == 0
-                  cl = pb and ((seq + self.o + 1) // 4) % (self.CLASSIFY_EVERY // 4) == 0
-                  if not (pb or cl):
-                      return
-              nports = 4 if self.mib is None else self.ports
-              self.H, self.nvar, self.pw = {}, {}, {}
-              for p in range(4):
-                  if p < nports:
-                      self.H[p], self.nvar[p], self.pw[p] = chest(G, self.pci, p)
-                  else:
-                      self.H[p], self.nvar[p], self.pw[p] = self.H[0], self.nvar[0], self.pw[0]
-              if self.mib is not None or nports == 4:
-                  cpe_correct(G, self.H, self.pci, nports if self.mib is not None else 2)
-              if self.mib is None:
-                  self._pbch(G, seq)
-                  return
-              if pb:
-                  self.pbch_buf = []
-                  self._pbch(G, seq)
-                  if self.mib is None:
-                      return
-              if not hasattr(self, 'zbuf'):
-                  self.zbuf = {k: [] for k in (4, 16, 64, 256, None)}
-              nf = (seq + self.sfn_off) % 1024
-              if cl:
-                  self._pdsch(G, nf)
-                  if ((seq + self.o + 1) // 4) % 4 == 0:
-                      self._control(G)
-              if cl:
-                  self.ncl = getattr(self, 'ncl', 0) + 1
-                  if self.ncl % self.REPORT == 0:
-                      self._report()
-                      self.st_reset()
-
-          def _report(self):
-              s = self.st
-              nd = max(s['data'], 1)
-              parts = []
-              for M in (4, 16, 64, 256):
-                  n = s['cls'][M]
-                  if n:
-                      mer = -10 * np.log10(np.mean(s['evm'][M]) + 1e-12)
-                      parts.append('%s %d%% (MER %.1f dB, data vs port-0 CRS %+.1f dB)' % (
-                          QAM_NAME[M], 100 * n / nd, mer, 10 * np.log10(np.median(s['pwr'][M]))))
-              parts.append('unresolved %d%%' % (100 * s['cls'][None] / nd))
-              sch = sorted(s['scheme'].items(), key=lambda x: -x[1])[:4]
-              cfi = ' '.join('%d:%d' % kv for kv in sorted(s['cfi'].items())) or 'n/a'
-              self.log('[pdsch] last 5 s, centre %d PRB pairs/frame: %d%% carried data | %s | schemes: %s | CFI counts %s'
-                       % (len(self.prbs), 100 * s['data'] / max(s['pairs'], 1), ', '.join(parts),
-                          ', '.join('%s %d' % kv for kv in sch) or 'n/a', cfi))
+    comment: 'Normally 0: the sync block searches +-10 kHz and tracks drift by itself'
+    gui_hint: 0,3,1,1
+    label: Fine tune [Hz]
+    min_len: '200'
+    orient: QtCore.Qt.Horizontal
+    rangeType: float
+    start: '-5000'
+    step: '50'
+    stop: '5000'
+    value: '0'
+    widget: counter_slider
   states:
     bus_sink: false
     bus_source: false
     bus_structure: null
-    coordinate:
-    - 8
-    - 120
-    rotation: 0
-    state: enabled
-- name: rtl_rate
-  id: variable
-  parameters:
-    comment: 'RTL rate: wider than the 1.08 MHz we keep, so its anti-alias roll-off stays outside'
-    value: 2.4e6
-  states:
-    bus_sink: false
-    bus_source: false
-    bus_structure: null
-    coordinate:
-    - 200
-    - 12
-    rotation: 0
-    state: enabled
-- name: samp_rate
-  id: variable
-  parameters:
-    comment: '128-pt FFT at 15 kHz spacing = LTE 1.4 MHz numerology: CP = 10/9 samples'
-    value: 1.92e6
-  states:
-    bus_sink: false
-    bus_source: false
-    bus_structure: null
-    coordinate:
-    - 330
-    - 12
+    coordinate: [600, 260]
     rotation: 0
     state: enabled
 - name: chan_taps
   id: variable
   parameters:
-    comment: passes the centre 72 sub-carriers (+-540 kHz); the rest of the carrier is cut before resampling
+    comment: passes the centre 72 sub-carriers (+-540 kHz); the rest of the carrier
+      is cut before resampling
     value: firdes.low_pass(1.0, rtl_rate, 600e3, 300e3, window.WIN_HAMMING)
   states:
     bus_sink: false
     bus_source: false
     bus_structure: null
-    coordinate:
-    - 470
-    - 12
+    coordinate: [470, 12]
+    rotation: 0
+    state: enabled
+- name: f_lte
+  id: variable_qtgui_entry
+  parameters:
+    comment: 'Centre of the LTE carrier (100 kHz raster). The RTL is tuned exactly
+      here: its DC spike lands on
+
+      the LTE DC sub-carrier, which is never used.'
+    entry_signal: editingFinished
+    gui_hint: 0,0,1,1
+    label: LTE carrier centre [Hz]
+    type: real
+    value: 930.0e6
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [8, 260]
+    rotation: 0
+    state: enabled
+- name: gain
+  id: variable_qtgui_range
+  parameters:
+    comment: ''
+    gui_hint: 0,2,1,1
+    label: RTL gain [dB]
+    min_len: '200'
+    orient: QtCore.Qt.Horizontal
+    rangeType: float
+    start: '0'
+    step: '0.1'
+    stop: '49.6'
+    value: '30'
+    widget: counter_slider
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [400, 260]
     rotation: 0
     state: enabled
 - name: grid_floor
@@ -1219,1159 +118,1989 @@ blocks:
     bus_sink: false
     bus_source: false
     bus_structure: null
-    coordinate:
-    - 700
-    - 12
-    rotation: 0
-    state: enabled
-- name: f_lte
-  id: variable_qtgui_entry
-  parameters:
-    comment: |-
-      Centre of the LTE carrier (100 kHz raster). The RTL is tuned exactly here: its DC spike lands on
-      the LTE DC sub-carrier, which is never used.
-    label: LTE carrier centre [Hz]
-    type: real
-    value: 873.7e6
-    entry_signal: editingFinished
-    gui_hint: 0,0,1,1
-  states:
-    bus_sink: false
-    bus_source: false
-    bus_structure: null
-    coordinate:
-    - 8
-    - 260
+    coordinate: [700, 12]
     rotation: 0
     state: enabled
 - name: ppm
   id: variable_qtgui_entry
   parameters:
     comment: same value as Gqrx
+    entry_signal: editingFinished
+    gui_hint: 0,1,1,1
     label: RTL ppm
     type: real
     value: '34'
-    entry_signal: editingFinished
-    gui_hint: 0,1,1,1
   states:
     bus_sink: false
     bus_source: false
     bus_structure: null
-    coordinate:
-    - 200
-    - 260
+    coordinate: [200, 260]
     rotation: 0
     state: enabled
-- name: gain
-  id: variable_qtgui_range
+- name: rtl_rate
+  id: variable
   parameters:
-    comment: ''
-    label: RTL gain [dB]
-    rangeType: float
-    value: '30'
-    start: '0'
-    stop: '49.6'
-    step: '0.1'
-    widget: counter_slider
-    orient: QtCore.Qt.Horizontal
-    min_len: '200'
-    gui_hint: 0,2,1,1
+    comment: 'RTL rate: wider than the 1.08 MHz we keep, so its anti-alias roll-off
+      stays outside'
+    value: 2.4e6
   states:
     bus_sink: false
     bus_source: false
     bus_structure: null
-    coordinate:
-    - 400
-    - 260
+    coordinate: [200, 12]
     rotation: 0
     state: enabled
-- name: cfo_hz
-  id: variable_qtgui_range
+- name: samp_rate
+  id: variable
   parameters:
-    comment: 'Normally 0: the sync block searches +-10 kHz and tracks drift by itself'
-    label: Fine tune [Hz]
-    rangeType: float
-    value: '0'
-    start: '-5000'
-    stop: '5000'
-    step: '50'
-    widget: counter_slider
-    orient: QtCore.Qt.Horizontal
-    min_len: '200'
-    gui_hint: 0,3,1,1
+    comment: '128-pt FFT at 15 kHz spacing = LTE 1.4 MHz numerology: CP = 10/9 samples'
+    value: 1.92e6
   states:
     bus_sink: false
     bus_source: false
     bus_structure: null
-    coordinate:
-    - 600
-    - 260
-    rotation: 0
-    state: enabled
-- name: rtl
-  id: soapy_rtlsdr_source
-  parameters:
-    comment: ''
-    affinity: ''
-    alias: ''
-    maxoutbuf: '0'
-    minoutbuf: '0'
-    type: fc32
-    dev_args: '""'
-    samp_rate: rtl_rate
-    center_freq: f_lte
-    freq_correction: ppm
-    agc: 'False'
-    gain: gain
-    bias: 'False'
-    bufflen: '16384'
-  states:
-    bus_sink: false
-    bus_source: false
-    bus_structure: null
-    coordinate:
-    - 8
-    - 400
-    rotation: 0
-    state: enabled
-- name: fsrc
-  id: blocks_file_source
-  parameters:
-    comment: |-
-      Offline: a 2.4 MS/s complex64 recording centred on the carrier.
-      Enable this + Throttle, disable the RTL source.
-    affinity: ''
-    alias: ''
-    maxoutbuf: '0'
-    minoutbuf: '0'
-    file: '"lte_2400k.cf32"'
-    type: complex
-    repeat: 'False'
-    vlen: '1'
-    begin_tag: pmt.PMT_NIL
-    offset: '0'
-    length: '0'
-  states:
-    bus_sink: false
-    bus_source: false
-    bus_structure: null
-    coordinate:
-    - 8
-    - 520
-    rotation: 0
-    state: disabled
-- name: thr
-  id: blocks_throttle2
-  parameters:
-    comment: ''
-    affinity: ''
-    alias: ''
-    maxoutbuf: '0'
-    minoutbuf: '0'
-    type: complex
-    samples_per_second: rtl_rate
-    vlen: '1'
-    ignoretag: 'True'
-    limit: auto
-    maximum: '0.1'
-  states:
-    bus_sink: false
-    bus_source: false
-    bus_structure: null
-    coordinate:
-    - 200
-    - 532
-    rotation: 0
-    state: disabled
-- name: chan
-  id: freq_xlating_fft_filter_ccc
-  parameters:
-    comment: keep the centre 1.08 MHz (+ fine tune), still 2.4 MS/s
-    affinity: ''
-    alias: ''
-    maxoutbuf: '0'
-    minoutbuf: '0'
-    decim: '1'
-    taps: chan_taps
-    center_freq: cfo_hz
-    samp_rate: rtl_rate
-    samp_delay: '0'
-    nthreads: '1'
-  states:
-    bus_sink: false
-    bus_source: false
-    bus_structure: null
-    coordinate:
-    - 400
-    - 420
-    rotation: 0
-    state: enabled
-- name: rs
-  id: rational_resampler_xxx
-  parameters:
-    comment: 2.4 -> 1.92 MS/s
-    affinity: ''
-    alias: ''
-    maxoutbuf: '0'
-    minoutbuf: '0'
-    type: ccc
-    interp: '4'
-    decim: '5'
-    taps: '[]'
-    fbw: '0'
-  states:
-    bus_sink: false
-    bus_source: false
-    bus_structure: null
-    coordinate:
-    - 600
-    - 412
+    coordinate: [330, 12]
     rotation: 0
     state: enabled
 - name: agc
   id: analog_agc2_xx
   parameters:
-    comment: slow level control; 2M-sample output buffer gives the Python blocks slack
     affinity: ''
     alias: ''
-    maxoutbuf: '0'
-    minoutbuf: '2097152'
-    type: complex
     attack_rate: 1e-5
+    comment: slow level control; 2M-sample output buffer gives the Python blocks slack
     decay_rate: 1e-5
-    reference: '1.0'
     gain: '1.0'
     max_gain: 1e6
-  states:
-    bus_sink: false
-    bus_source: false
-    bus_structure: null
-    coordinate:
-    - 800
-    - 420
-    rotation: 0
-    state: enabled
-- name: rec
-  id: blocks_file_sink
-  parameters:
-    comment: 'RECORDER (disabled): raw 2.4 MS/s I/Q (19 MB/s) for offline analysis'
-    affinity: ''
-    alias: ''
     maxoutbuf: '0'
-    minoutbuf: '0'
+    minoutbuf: '2097152'
+    reference: '1.0'
     type: complex
-    vlen: '1'
-    file: '"lte_2400k.cf32"'
-    unbuffered: 'False'
-    append: 'False'
   states:
     bus_sink: false
     bus_source: false
     bus_structure: null
-    coordinate:
-    - 400
-    - 560
-    rotation: 0
-    state: disabled
-- name: sync
-  id: epy_block
-  parameters:
-    comment: |-
-      EPB #1: PSS search (3 roots, +-10 kHz), timing + CFO tracking,
-      CP removal -> 140 x 128 per frame, tag "frame"
-    affinity: ''
-    alias: ''
-    maxoutbuf: '0'
-    minoutbuf: '2048'
-    _source_code: |
-      """
-      LTE front end -- Embedded Python Block (GNU Radio 3.10)
-
-      Input : complex @ 1.92 MS/s, LTE carrier centre at 0 Hz (stock Xlating filter + Rational Resampler).
-      Message input 'ctrl': 'half' from the decoder moves the frame grid by 5 ms (the SSS tells the decoder
-              whether the PSS we locked on was subframe 0 or 5).
-      Output: complex vectors of 128 = one OFDM symbol with its cyclic prefix removed and the
-              carrier-frequency offset corrected; 140 vectors per 10 ms radio frame. The first
-              vector of every frame carries the tag 'frame' (value = frame counter).
-
-      Why an EPB: PSS acquisition (3 Zadoff-Chu roots x +-10 kHz CFO grid), per-frame PSS timing
-      and cyclic-prefix CFO tracking (RTL clock drift), and stripping the alternating 10/9-sample cyclic prefix on
-      a frame grid have no stock equivalents (Keep M in N needs a constant period, and no stock
-      block re-times on a correlation peak). The FFT and sub-carrier selection that follow are
-      stock blocks. All maths lives in the Python Module `lte` (passed in as `lib`).
-      """
-      import numpy as np
-      import pmt
-      from gnuradio import gr
-
-
-      class blk(gr.basic_block):
-          def __init__(self, lib=None, verbose=True):
-              gr.basic_block.__init__(self, name='LTE Sync (PSS, CFO, CP removal)',
-                                      in_sig=[np.complex64], out_sig=[(np.complex64, 128)])
-              self.lib = lib
-              self.verbose = verbose
-              self.set_tag_propagation_policy(gr.TPP_DONT)
-              self.sync = lib.Sync(log=self._log) if lib is not None else None
-              self.pending = []          # [(frame (140, 128), info)]
-              self.message_port_register_in(pmt.intern('ctrl'))
-              self.set_msg_handler(pmt.intern('ctrl'), self._ctrl)
-              self.pos = 0               # vectors of pending[0] already written
-
-          def _log(self, s):
-              if self.verbose:
-                  print(s, flush=True)
-
-          def _ctrl(self, msg):
-              # from the decoder: 'half' = the PSS we locked on is subframe 5, move the frame grid by 5 ms
-              if self.sync is not None and pmt.symbol_to_string(msg) == 'half':
-                  self.sync.half_shift()
-
-          def forecast(self, noutput_items, ninputs):
-              return [1] * ninputs
-
-          def general_work(self, input_items, output_items):
-              inp = input_items[0]
-              out = output_items[0]
-              if self.sync is None:
-                  self.consume(0, len(inp))
-                  return 0
-              backlog = sum(len(f) for f, _ in self.pending) - self.pos
-              if backlog < 280:                       # take input only while the backlog is small
-                  self.pending += self.sync.feed(inp.copy())
-                  self.consume(0, len(inp))
-                  lag = len(self.sync.buf) / 1.92e6
-                  if lag > 1.0 and self.nitems_read(0) > getattr(self, '_warn_at', 0):
-                      self._warn_at = self.nitems_read(0) + int(10 * 1.92e6)
-                      self._log('[sync] WARNING: %.1f s of samples queued - CPU is not keeping up' % lag)
-              n = 0
-              while self.pending and n < len(out):
-                  fr, info = self.pending[0]
-                  if self.pos == 0:
-                      self.add_item_tag(0, self.nitems_written(0) + n, pmt.intern('frame'),
-                                        pmt.from_long(int(info['seq'])))
-                  k = min(len(fr) - self.pos, len(out) - n)
-                  out[n:n + k] = fr[self.pos:self.pos + k]
-                  n += k
-                  self.pos += k
-                  if self.pos == len(fr):
-                      self.pending.pop(0)
-                      self.pos = 0
-              return n
-    lib: lte
-    verbose: 'True'
-  states:
-    bus_sink: false
-    bus_source: false
-    bus_structure: null
-    coordinate:
-    - 1000
-    - 400
+    coordinate: [800, 420]
     rotation: 0
     state: enabled
-- name: ofdm_fft
-  id: fft_vxx
+- name: cbch
+  id: qtgui_const_sink_x
   parameters:
+    affinity: ''
+    alias: ''
+    alpha1: '1.0'
+    alpha10: '1.0'
+    alpha2: '1.0'
+    alpha3: '1.0'
+    alpha4: '1.0'
+    alpha5: '1.0'
+    alpha6: '1.0'
+    alpha7: '1.0'
+    alpha8: '1.0'
+    alpha9: '1.0'
+    autoscale: 'False'
+    axislabels: 'True'
+    color1: '"blue"'
+    color10: '"dark blue"'
+    color2: '"red"'
+    color3: '"green"'
+    color4: '"black"'
+    color5: '"cyan"'
+    color6: '"magenta"'
+    color7: '"yellow"'
+    color8: '"dark red"'
+    color9: '"dark green"'
     comment: ''
+    grid: 'True'
+    gui_hint: 2,1,1,1
+    label1: ''
+    label10: ''
+    label2: ''
+    label3: ''
+    label4: ''
+    label5: ''
+    label6: ''
+    label7: ''
+    label8: ''
+    label9: ''
+    legend: 'False'
+    marker1: '0'
+    marker10: '0'
+    marker2: '0'
+    marker3: '0'
+    marker4: '0'
+    marker5: '0'
+    marker6: '0'
+    marker7: '0'
+    marker8: '0'
+    marker9: '0'
+    name: '"PBCH (MIB): QPSK"'
+    nconnections: '1'
+    size: '1500'
+    style1: '0'
+    style10: '0'
+    style2: '0'
+    style3: '0'
+    style4: '0'
+    style5: '0'
+    style6: '0'
+    style7: '0'
+    style8: '0'
+    style9: '0'
+    tr_chan: '0'
+    tr_level: '0.0'
+    tr_mode: qtgui.TRIG_MODE_FREE
+    tr_slope: qtgui.TRIG_SLOPE_POS
+    tr_tag: '""'
+    type: msg_complex
+    update_time: '0.10'
+    width1: '1'
+    width10: '1'
+    width2: '1'
+    width3: '1'
+    width4: '1'
+    width5: '1'
+    width6: '1'
+    width7: '1'
+    width8: '1'
+    width9: '1'
+    xmax: '1.6'
+    xmin: '-1.6'
+    ymax: '1.6'
+    ymin: '-1.6'
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [2300, 200]
+    rotation: 0
+    state: enabled
+- name: cctl
+  id: qtgui_const_sink_x
+  parameters:
     affinity: ''
     alias: ''
+    alpha1: '1.0'
+    alpha10: '1.0'
+    alpha2: '1.0'
+    alpha3: '1.0'
+    alpha4: '1.0'
+    alpha5: '1.0'
+    alpha6: '1.0'
+    alpha7: '1.0'
+    alpha8: '1.0'
+    alpha9: '1.0'
+    autoscale: 'False'
+    axislabels: 'True'
+    color1: '"blue"'
+    color10: '"dark blue"'
+    color2: '"red"'
+    color3: '"green"'
+    color4: '"black"'
+    color5: '"cyan"'
+    color6: '"magenta"'
+    color7: '"yellow"'
+    color8: '"dark red"'
+    color9: '"dark green"'
+    comment: ''
+    grid: 'True'
+    gui_hint: 2,2,1,1
+    label1: ''
+    label10: ''
+    label2: ''
+    label3: ''
+    label4: ''
+    label5: ''
+    label6: ''
+    label7: ''
+    label8: ''
+    label9: ''
+    legend: 'False'
+    marker1: '0'
+    marker10: '0'
+    marker2: '0'
+    marker3: '0'
+    marker4: '0'
+    marker5: '0'
+    marker6: '0'
+    marker7: '0'
+    marker8: '0'
+    marker9: '0'
+    name: '"Control region (PDCCH/PHICH/PCFICH)"'
+    nconnections: '1'
+    size: '1500'
+    style1: '0'
+    style10: '0'
+    style2: '0'
+    style3: '0'
+    style4: '0'
+    style5: '0'
+    style6: '0'
+    style7: '0'
+    style8: '0'
+    style9: '0'
+    tr_chan: '0'
+    tr_level: '0.0'
+    tr_mode: qtgui.TRIG_MODE_FREE
+    tr_slope: qtgui.TRIG_SLOPE_POS
+    tr_tag: '""'
+    type: msg_complex
+    update_time: '0.10'
+    width1: '1'
+    width10: '1'
+    width2: '1'
+    width3: '1'
+    width4: '1'
+    width5: '1'
+    width6: '1'
+    width7: '1'
+    width8: '1'
+    width9: '1'
+    xmax: '1.6'
+    xmin: '-1.6'
+    ymax: '1.6'
+    ymin: '-1.6'
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [2500, 200]
+    rotation: 0
+    state: enabled
+- name: chan
+  id: freq_xlating_fft_filter_ccc
+  parameters:
+    affinity: ''
+    alias: ''
+    center_freq: cfo_hz
+    comment: keep the centre 1.08 MHz (+ fine tune), still 2.4 MS/s
+    decim: '1'
     maxoutbuf: '0'
     minoutbuf: '0'
-    type: complex
-    fft_size: '128'
-    forward: 'True'
-    window: window.rectangular(128)
-    shift: 'True'
     nthreads: '1'
+    samp_delay: '0'
+    samp_rate: rtl_rate
+    taps: chan_taps
   states:
     bus_sink: false
     bus_source: false
     bus_structure: null
-    coordinate:
-    - 1240
-    - 396
+    coordinate: [400, 420]
     rotation: 0
     state: enabled
-- name: v2s
-  id: blocks_vector_to_stream
+- name: coth
+  id: qtgui_const_sink_x
   parameters:
+    affinity: ''
+    alias: ''
+    alpha1: '1.0'
+    alpha10: '1.0'
+    alpha2: '1.0'
+    alpha3: '1.0'
+    alpha4: '1.0'
+    alpha5: '1.0'
+    alpha6: '1.0'
+    alpha7: '1.0'
+    alpha8: '1.0'
+    alpha9: '1.0'
+    autoscale: 'False'
+    axislabels: 'True'
+    color1: '"blue"'
+    color10: '"dark blue"'
+    color2: '"red"'
+    color3: '"green"'
+    color4: '"black"'
+    color5: '"cyan"'
+    color6: '"magenta"'
+    color7: '"yellow"'
+    color8: '"dark red"'
+    color9: '"dark green"'
     comment: ''
-    affinity: ''
-    alias: ''
-    maxoutbuf: '0'
-    minoutbuf: '0'
-    type: complex
-    num_items: '128'
-    vlen: '1'
+    grid: 'True'
+    gui_hint: 3,0,1,1
+    label1: ''
+    label10: ''
+    label2: ''
+    label3: ''
+    label4: ''
+    label5: ''
+    label6: ''
+    label7: ''
+    label8: ''
+    label9: ''
+    legend: 'False'
+    marker1: '0'
+    marker10: '0'
+    marker2: '0'
+    marker3: '0'
+    marker4: '0'
+    marker5: '0'
+    marker6: '0'
+    marker7: '0'
+    marker8: '0'
+    marker9: '0'
+    name: '"PDSCH: unresolved (rank 2 / other)"'
+    nconnections: '1'
+    size: '1500'
+    style1: '0'
+    style10: '0'
+    style2: '0'
+    style3: '0'
+    style4: '0'
+    style5: '0'
+    style6: '0'
+    style7: '0'
+    style8: '0'
+    style9: '0'
+    tr_chan: '0'
+    tr_level: '0.0'
+    tr_mode: qtgui.TRIG_MODE_FREE
+    tr_slope: qtgui.TRIG_SLOPE_POS
+    tr_tag: '""'
+    type: msg_complex
+    update_time: '0.10'
+    width1: '1'
+    width10: '1'
+    width2: '1'
+    width3: '1'
+    width4: '1'
+    width5: '1'
+    width6: '1'
+    width7: '1'
+    width8: '1'
+    width9: '1'
+    xmax: '1.6'
+    xmin: '-1.6'
+    ymax: '1.6'
+    ymin: '-1.6'
   states:
     bus_sink: false
     bus_source: false
     bus_structure: null
-    coordinate:
-    - 1440
-    - 412
+    coordinate: [2900, 200]
     rotation: 0
     state: enabled
-- name: keep73
-  id: blocks_keep_m_in_n
+- name: cq16
+  id: qtgui_const_sink_x
   parameters:
-    comment: bins 28..100 = the 72 centre sub-carriers + DC (bin 36 of 73)
     affinity: ''
     alias: ''
-    maxoutbuf: '0'
-    minoutbuf: '0'
-    type: complex
-    m: '73'
-    n: '128'
-    offset: '28'
+    alpha1: '1.0'
+    alpha10: '1.0'
+    alpha2: '1.0'
+    alpha3: '1.0'
+    alpha4: '1.0'
+    alpha5: '1.0'
+    alpha6: '1.0'
+    alpha7: '1.0'
+    alpha8: '1.0'
+    alpha9: '1.0'
+    autoscale: 'False'
+    axislabels: 'True'
+    color1: '"blue"'
+    color10: '"dark blue"'
+    color2: '"red"'
+    color3: '"green"'
+    color4: '"black"'
+    color5: '"cyan"'
+    color6: '"magenta"'
+    color7: '"yellow"'
+    color8: '"dark red"'
+    color9: '"dark green"'
+    comment: ''
+    grid: 'True'
+    gui_hint: 3,1,1,1
+    label1: ''
+    label10: ''
+    label2: ''
+    label3: ''
+    label4: ''
+    label5: ''
+    label6: ''
+    label7: ''
+    label8: ''
+    label9: ''
+    legend: 'False'
+    marker1: '0'
+    marker10: '0'
+    marker2: '0'
+    marker3: '0'
+    marker4: '0'
+    marker5: '0'
+    marker6: '0'
+    marker7: '0'
+    marker8: '0'
+    marker9: '0'
+    name: '"PDSCH: 16QAM"'
+    nconnections: '1'
+    size: '1500'
+    style1: '0'
+    style10: '0'
+    style2: '0'
+    style3: '0'
+    style4: '0'
+    style5: '0'
+    style6: '0'
+    style7: '0'
+    style8: '0'
+    style9: '0'
+    tr_chan: '0'
+    tr_level: '0.0'
+    tr_mode: qtgui.TRIG_MODE_FREE
+    tr_slope: qtgui.TRIG_SLOPE_POS
+    tr_tag: '""'
+    type: msg_complex
+    update_time: '0.10'
+    width1: '1'
+    width10: '1'
+    width2: '1'
+    width3: '1'
+    width4: '1'
+    width5: '1'
+    width6: '1'
+    width7: '1'
+    width8: '1'
+    width9: '1'
+    xmax: '1.6'
+    xmin: '-1.6'
+    ymax: '1.6'
+    ymin: '-1.6'
   states:
     bus_sink: false
     bus_source: false
     bus_structure: null
-    coordinate:
-    - 1620
-    - 404
+    coordinate: [2300, 320]
     rotation: 0
     state: enabled
-- name: s2v
-  id: blocks_stream_to_vector
+- name: cq256
+  id: qtgui_const_sink_x
   parameters:
-    comment: 16384 symbols (~1.2 s) of slack for the decoder
     affinity: ''
     alias: ''
-    maxoutbuf: '0'
-    minoutbuf: '16384'
-    type: complex
-    num_items: '73'
-    vlen: '1'
+    alpha1: '1.0'
+    alpha10: '1.0'
+    alpha2: '1.0'
+    alpha3: '1.0'
+    alpha4: '1.0'
+    alpha5: '1.0'
+    alpha6: '1.0'
+    alpha7: '1.0'
+    alpha8: '1.0'
+    alpha9: '1.0'
+    autoscale: 'False'
+    axislabels: 'True'
+    color1: '"blue"'
+    color10: '"dark blue"'
+    color2: '"red"'
+    color3: '"green"'
+    color4: '"black"'
+    color5: '"cyan"'
+    color6: '"magenta"'
+    color7: '"yellow"'
+    color8: '"dark red"'
+    color9: '"dark green"'
+    comment: ''
+    grid: 'True'
+    gui_hint: 3,3,1,1
+    label1: ''
+    label10: ''
+    label2: ''
+    label3: ''
+    label4: ''
+    label5: ''
+    label6: ''
+    label7: ''
+    label8: ''
+    label9: ''
+    legend: 'False'
+    marker1: '0'
+    marker10: '0'
+    marker2: '0'
+    marker3: '0'
+    marker4: '0'
+    marker5: '0'
+    marker6: '0'
+    marker7: '0'
+    marker8: '0'
+    marker9: '0'
+    name: '"PDSCH: 256QAM"'
+    nconnections: '1'
+    size: '1500'
+    style1: '0'
+    style10: '0'
+    style2: '0'
+    style3: '0'
+    style4: '0'
+    style5: '0'
+    style6: '0'
+    style7: '0'
+    style8: '0'
+    style9: '0'
+    tr_chan: '0'
+    tr_level: '0.0'
+    tr_mode: qtgui.TRIG_MODE_FREE
+    tr_slope: qtgui.TRIG_SLOPE_POS
+    tr_tag: '""'
+    type: msg_complex
+    update_time: '0.10'
+    width1: '1'
+    width10: '1'
+    width2: '1'
+    width3: '1'
+    width4: '1'
+    width5: '1'
+    width6: '1'
+    width7: '1'
+    width8: '1'
+    width9: '1'
+    xmax: '1.6'
+    xmin: '-1.6'
+    ymax: '1.6'
+    ymin: '-1.6'
   states:
     bus_sink: false
     bus_source: false
     bus_structure: null
-    coordinate:
-    - 1820
-    - 412
+    coordinate: [2700, 320]
+    rotation: 0
+    state: enabled
+- name: cq4
+  id: qtgui_const_sink_x
+  parameters:
+    affinity: ''
+    alias: ''
+    alpha1: '1.0'
+    alpha10: '1.0'
+    alpha2: '1.0'
+    alpha3: '1.0'
+    alpha4: '1.0'
+    alpha5: '1.0'
+    alpha6: '1.0'
+    alpha7: '1.0'
+    alpha8: '1.0'
+    alpha9: '1.0'
+    autoscale: 'False'
+    axislabels: 'True'
+    color1: '"blue"'
+    color10: '"dark blue"'
+    color2: '"red"'
+    color3: '"green"'
+    color4: '"black"'
+    color5: '"cyan"'
+    color6: '"magenta"'
+    color7: '"yellow"'
+    color8: '"dark red"'
+    color9: '"dark green"'
+    comment: ''
+    grid: 'True'
+    gui_hint: 2,3,1,1
+    label1: ''
+    label10: ''
+    label2: ''
+    label3: ''
+    label4: ''
+    label5: ''
+    label6: ''
+    label7: ''
+    label8: ''
+    label9: ''
+    legend: 'False'
+    marker1: '0'
+    marker10: '0'
+    marker2: '0'
+    marker3: '0'
+    marker4: '0'
+    marker5: '0'
+    marker6: '0'
+    marker7: '0'
+    marker8: '0'
+    marker9: '0'
+    name: '"PDSCH: QPSK"'
+    nconnections: '1'
+    size: '1500'
+    style1: '0'
+    style10: '0'
+    style2: '0'
+    style3: '0'
+    style4: '0'
+    style5: '0'
+    style6: '0'
+    style7: '0'
+    style8: '0'
+    style9: '0'
+    tr_chan: '0'
+    tr_level: '0.0'
+    tr_mode: qtgui.TRIG_MODE_FREE
+    tr_slope: qtgui.TRIG_SLOPE_POS
+    tr_tag: '""'
+    type: msg_complex
+    update_time: '0.10'
+    width1: '1'
+    width10: '1'
+    width2: '1'
+    width3: '1'
+    width4: '1'
+    width5: '1'
+    width6: '1'
+    width7: '1'
+    width8: '1'
+    width9: '1'
+    xmax: '1.6'
+    xmin: '-1.6'
+    ymax: '1.6'
+    ymin: '-1.6'
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [2700, 200]
+    rotation: 0
+    state: enabled
+- name: cq64
+  id: qtgui_const_sink_x
+  parameters:
+    affinity: ''
+    alias: ''
+    alpha1: '1.0'
+    alpha10: '1.0'
+    alpha2: '1.0'
+    alpha3: '1.0'
+    alpha4: '1.0'
+    alpha5: '1.0'
+    alpha6: '1.0'
+    alpha7: '1.0'
+    alpha8: '1.0'
+    alpha9: '1.0'
+    autoscale: 'False'
+    axislabels: 'True'
+    color1: '"blue"'
+    color10: '"dark blue"'
+    color2: '"red"'
+    color3: '"green"'
+    color4: '"black"'
+    color5: '"cyan"'
+    color6: '"magenta"'
+    color7: '"yellow"'
+    color8: '"dark red"'
+    color9: '"dark green"'
+    comment: ''
+    grid: 'True'
+    gui_hint: 3,2,1,1
+    label1: ''
+    label10: ''
+    label2: ''
+    label3: ''
+    label4: ''
+    label5: ''
+    label6: ''
+    label7: ''
+    label8: ''
+    label9: ''
+    legend: 'False'
+    marker1: '0'
+    marker10: '0'
+    marker2: '0'
+    marker3: '0'
+    marker4: '0'
+    marker5: '0'
+    marker6: '0'
+    marker7: '0'
+    marker8: '0'
+    marker9: '0'
+    name: '"PDSCH: 64QAM"'
+    nconnections: '1'
+    size: '1500'
+    style1: '0'
+    style10: '0'
+    style2: '0'
+    style3: '0'
+    style4: '0'
+    style5: '0'
+    style6: '0'
+    style7: '0'
+    style8: '0'
+    style9: '0'
+    tr_chan: '0'
+    tr_level: '0.0'
+    tr_mode: qtgui.TRIG_MODE_FREE
+    tr_slope: qtgui.TRIG_SLOPE_POS
+    tr_tag: '""'
+    type: msg_complex
+    update_time: '0.10'
+    width1: '1'
+    width10: '1'
+    width2: '1'
+    width3: '1'
+    width4: '1'
+    width5: '1'
+    width6: '1'
+    width7: '1'
+    width8: '1'
+    width9: '1'
+    xmax: '1.6'
+    xmin: '-1.6'
+    ymax: '1.6'
+    ymin: '-1.6'
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [2500, 320]
     rotation: 0
     state: enabled
 - name: dec
   id: epy_block
   parameters:
-    comment: |-
-      EPB #2: SSS -> cell ID, CRS channel per port, PBCH -> MIB,
-      PCFICH -> CFI, PDSCH: per-PRB scheme + QAM order classifier
+    _source_code: "\"\"\"\nLTE centre-6-RB decoder -- Embedded Python Block (GNU Radio\
+      \ 3.10)\n\nInput : complex vectors of 73 = FFT bins 28..100 of each OFDM symbol\
+      \ (stock FFT -> Keep 73 in 128 ->\n        Stream to Vector); bin 36 is the\
+      \ DC sub-carrier. Frames marked by the 'frame' tag.\nOutput message ports:\n\
+      \  'text'    : cell ID, MIB -> Message Debug\n  'pbch'    : PBCH symbols (QPSK)\
+      \                         -> QT Constellation Sink (msg_complex)\n  'control'\
+      \ : PDCCH/PHICH/PCFICH region symbols           -> QT Constellation Sink\n \
+      \ 'qpsk', 'qam16', 'qam64', 'qam256' : PDSCH resource blocks classified as that\
+      \ modulation\n  'other'   : PDSCH resource blocks that fit no QAM grid (rank-2\
+      \ MIMO, multi-user, too noisy)\n  'modmap'  : PDU f32vector of 70 per frame\
+      \ = class of each centre PRB (7) in each subframe (10):\n              0 empty,\
+      \ 1 QPSK, 2 16QAM, 3 64QAM, 4 256QAM, 5 unresolved      -> QT Time Raster (msg_float)\n\
+      \  'sync_ctrl' : 'half' -> the Sync block's 'ctrl' input (move the frame grid\
+      \ by 5 ms after the SSS)\n\nWhy an EPB: SSS cell search, CRS channel estimation\
+      \ per antenna port, PBCH blind 40 ms alignment with\ntransmit-diversity combining,\
+      \ tail-biting Viterbi + CRC antenna-port masks, PCFICH, and blind per-PRB\n\
+      transmission-scheme / modulation classification have no stock blocks. Maths:\
+      \ Python Module `lte`.\n\"\"\"\nimport numpy as np\nimport pmt\nfrom gnuradio\
+      \ import gr\n\n\nclass blk(gr.sync_block):\n    def __init__(self, lib=None,\
+      \ verbose=True):\n        gr.sync_block.__init__(self, name='LTE Decoder (cell\
+      \ ID, MIB, PCFICH, PDSCH QAM classifier)',\n                               in_sig=[(np.complex64,\
+      \ 73)], out_sig=None)\n        for p in ('text', 'pbch', 'control', 'qpsk',\
+      \ 'qam16', 'qam64', 'qam256', 'other', 'modmap', 'sync_ctrl'):\n           \
+      \ self.message_port_register_out(pmt.intern(p))\n        self.verbose = verbose\n\
+      \        self.dec = lib.Decoder(log=self._log, msg=self._msg, const=self._const,\
+      \ vec=self._vec,\n                               req=lambda r: self.message_port_pub(pmt.intern('sync_ctrl'),\
+      \ pmt.intern(r))) \\\n            if lib is not None else None\n        self.grid\
+      \ = None\n        self.n = 0\n        self.seq = 0\n\n    def _log(self, s):\n\
+      \        if self.verbose:\n            print(s, flush=True)\n\n    def _msg(self,\
+      \ s):\n        self.message_port_pub(pmt.intern('text'), pmt.intern(s))\n\n\
+      \    def _const(self, name, z):\n        z = np.asarray(z, np.complex64)\n \
+      \       z = z / (np.sqrt(np.mean(np.abs(z) ** 2)) + 1e-12)\n        self.message_port_pub(pmt.intern(name),\
+      \ pmt.cons(pmt.PMT_NIL, pmt.init_c32vector(len(z), z)))\n\n    def _vec(self,\
+      \ name, v):\n        v = np.asarray(v, np.float32)\n        self.message_port_pub(pmt.intern(name),\
+      \ pmt.cons(pmt.PMT_NIL, pmt.init_f32vector(len(v), v)))\n\n    def work(self,\
+      \ input_items, output_items):\n        inp = input_items[0]\n        if self.dec\
+      \ is None:\n            return len(inp)\n        base = self.nitems_read(0)\n\
+      \        starts = sorted((t.offset - base, pmt.to_long(t.value))\n         \
+      \               for t in self.get_tags_in_window(0, 0, len(inp), pmt.intern('frame')))\n\
+      \        bounds = [s for s, _ in starts] + [len(inp)]\n        i = 0\n     \
+      \   if starts and starts[0][0] > 0:\n            self._fill(inp[:starts[0][0]])\n\
+      \        for j, (s, seq) in enumerate(starts):\n            self.grid = np.zeros((140,\
+      \ 73), complex)\n            self.n = 0\n            self.seq = seq\n      \
+      \      self._fill(inp[s:bounds[j + 1]])\n        if not starts:\n          \
+      \  self._fill(inp)\n        return len(inp)\n\n    def _fill(self, v):\n   \
+      \     if self.grid is None or len(v) == 0:\n            return\n        k =\
+      \ min(140 - self.n, len(v))\n        self.grid[self.n:self.n + k] = v[:k]\n\
+      \        self.n += k\n        if self.n == 140:\n            try:\n        \
+      \        self.dec.feed_frame(self.grid, self.seq)\n            except Exception\
+      \ as e:                      # never let one bad frame stop the flowgraph\n\
+      \                print('[decoder] frame %d: %s' % (self.seq, e), flush=True)\n\
+      \            self.grid = None\n"
     affinity: ''
     alias: ''
+    comment: 'EPB #2: SSS -> cell ID, CRS channel per port, PBCH -> MIB,
+
+      PCFICH -> CFI, PDSCH: per-PRB scheme + QAM order classifier'
+    lib: lte
     maxoutbuf: '0'
     minoutbuf: '0'
-    _source_code: |
-      """
-      LTE centre-6-RB decoder -- Embedded Python Block (GNU Radio 3.10)
-
-      Input : complex vectors of 73 = FFT bins 28..100 of each OFDM symbol (stock FFT -> Keep 73 in 128 ->
-              Stream to Vector); bin 36 is the DC sub-carrier. Frames marked by the 'frame' tag.
-      Output message ports:
-        'text'    : cell ID, MIB -> Message Debug
-        'pbch'    : PBCH symbols (QPSK)                         -> QT Constellation Sink (msg_complex)
-        'control' : PDCCH/PHICH/PCFICH region symbols           -> QT Constellation Sink
-        'qpsk', 'qam16', 'qam64', 'qam256' : PDSCH resource blocks classified as that modulation
-        'other'   : PDSCH resource blocks that fit no QAM grid (rank-2 MIMO, multi-user, too noisy)
-        'modmap'  : PDU f32vector of 70 per frame = class of each centre PRB (7) in each subframe (10):
-                    0 empty, 1 QPSK, 2 16QAM, 3 64QAM, 4 256QAM, 5 unresolved      -> QT Time Raster (msg_float)
-        'sync_ctrl' : 'half' -> the Sync block's 'ctrl' input (move the frame grid by 5 ms after the SSS)
-
-      Why an EPB: SSS cell search, CRS channel estimation per antenna port, PBCH blind 40 ms alignment with
-      transmit-diversity combining, tail-biting Viterbi + CRC antenna-port masks, PCFICH, and blind per-PRB
-      transmission-scheme / modulation classification have no stock blocks. Maths: Python Module `lte`.
-      """
-      import numpy as np
-      import pmt
-      from gnuradio import gr
-
-
-      class blk(gr.sync_block):
-          def __init__(self, lib=None, verbose=True):
-              gr.sync_block.__init__(self, name='LTE Decoder (cell ID, MIB, PCFICH, PDSCH QAM classifier)',
-                                     in_sig=[(np.complex64, 73)], out_sig=None)
-              for p in ('text', 'pbch', 'control', 'qpsk', 'qam16', 'qam64', 'qam256', 'other', 'modmap', 'sync_ctrl'):
-                  self.message_port_register_out(pmt.intern(p))
-              self.verbose = verbose
-              self.dec = lib.Decoder(log=self._log, msg=self._msg, const=self._const, vec=self._vec,
-                                     req=lambda r: self.message_port_pub(pmt.intern('sync_ctrl'), pmt.intern(r))) \
-                  if lib is not None else None
-              self.grid = None
-              self.n = 0
-              self.seq = 0
-
-          def _log(self, s):
-              if self.verbose:
-                  print(s, flush=True)
-
-          def _msg(self, s):
-              self.message_port_pub(pmt.intern('text'), pmt.intern(s))
-
-          def _const(self, name, z):
-              z = np.asarray(z, np.complex64)
-              z = z / (np.sqrt(np.mean(np.abs(z) ** 2)) + 1e-12)
-              self.message_port_pub(pmt.intern(name), pmt.cons(pmt.PMT_NIL, pmt.init_c32vector(len(z), z)))
-
-          def _vec(self, name, v):
-              v = np.asarray(v, np.float32)
-              self.message_port_pub(pmt.intern(name), pmt.cons(pmt.PMT_NIL, pmt.init_f32vector(len(v), v)))
-
-          def work(self, input_items, output_items):
-              inp = input_items[0]
-              if self.dec is None:
-                  return len(inp)
-              base = self.nitems_read(0)
-              starts = sorted((t.offset - base, pmt.to_long(t.value))
-                              for t in self.get_tags_in_window(0, 0, len(inp), pmt.intern('frame')))
-              bounds = [s for s, _ in starts] + [len(inp)]
-              i = 0
-              if starts and starts[0][0] > 0:
-                  self._fill(inp[:starts[0][0]])
-              for j, (s, seq) in enumerate(starts):
-                  self.grid = np.zeros((140, 73), complex)
-                  self.n = 0
-                  self.seq = seq
-                  self._fill(inp[s:bounds[j + 1]])
-              if not starts:
-                  self._fill(inp)
-              return len(inp)
-
-          def _fill(self, v):
-              if self.grid is None or len(v) == 0:
-                  return
-              k = min(140 - self.n, len(v))
-              self.grid[self.n:self.n + k] = v[:k]
-              self.n += k
-              if self.n == 140:
-                  try:
-                      self.dec.feed_frame(self.grid, self.seq)
-                  except Exception as e:                      # never let one bad frame stop the flowgraph
-                      print('[decoder] frame %d: %s' % (self.seq, e), flush=True)
-                  self.grid = None
-    lib: lte
     verbose: 'True'
+  states:
+    _io_cache: ('LTE Decoder (cell ID, MIB, PCFICH, PDSCH QAM classifier)', 'blk',
+      [('lib', 'None'), ('verbose', 'True')], [('0', 'complex', 73)], [('sync_ctrl',
+      'message', 1), ('modmap', 'message', 1), ('other', 'message', 1), ('qam256',
+      'message', 1), ('qam64', 'message', 1), ('qam16', 'message', 1), ('qpsk', 'message',
+      1), ('control', 'message', 1), ('pbch', 'message', 1), ('text', 'message', 1)],
+      '', ['verbose'])
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [2020, 396]
+    rotation: 0
+    state: enabled
+- name: fsrc
+  id: blocks_file_source
+  parameters:
+    affinity: ''
+    alias: ''
+    begin_tag: pmt.PMT_NIL
+    comment: 'Offline: a 2.4 MS/s complex64 recording centred on the carrier.
+
+      Enable this + Throttle, disable the RTL source.'
+    file: '"lte_2400k.cf32"'
+    length: '0'
+    maxoutbuf: '0'
+    minoutbuf: '0'
+    offset: '0'
+    repeat: 'False'
+    type: complex
+    vlen: '1'
   states:
     bus_sink: false
     bus_source: false
     bus_structure: null
-    coordinate:
-    - 2020
-    - 396
+    coordinate: [8, 520]
+    rotation: 0
+    state: disabled
+- name: gdb
+  id: blocks_nlog10_ff
+  parameters:
+    affinity: ''
+    alias: ''
+    comment: ''
+    k: '0'
+    maxoutbuf: '0'
+    minoutbuf: '0'
+    n: '10'
+    vlen: '1'
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [2000, 520]
+    rotation: 0
+    state: enabled
+- name: gdec
+  id: blocks_keep_m_in_n
+  parameters:
+    affinity: ''
+    alias: ''
+    comment: 'display only: 2 frames out of every 20 (keeps the GUI from eating the
+      CPU)'
+    m: 280 * 73
+    maxoutbuf: '0'
+    minoutbuf: '0'
+    n: 2800 * 73
+    offset: '0'
+    type: complex
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [1820, 600]
+    rotation: 0
+    state: enabled
+- name: gmag
+  id: blocks_complex_to_mag_squared
+  parameters:
+    affinity: ''
+    alias: ''
+    comment: ''
+    maxoutbuf: '0'
+    minoutbuf: '0'
+    vlen: '1'
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [1820, 520]
+    rotation: 0
+    state: enabled
+- name: gras
+  id: qtgui_time_raster_sink_x
+  parameters:
+    affinity: ''
+    alias: ''
+    alpha1: '1.0'
+    alpha10: '1.0'
+    alpha2: '1.0'
+    alpha3: '1.0'
+    alpha4: '1.0'
+    alpha5: '1.0'
+    alpha6: '1.0'
+    alpha7: '1.0'
+    alpha8: '1.0'
+    alpha9: '1.0'
+    axislabels: 'True'
+    color1: '2'
+    color10: '0'
+    color2: '0'
+    color3: '0'
+    color4: '0'
+    color5: '0'
+    color6: '0'
+    color7: '0'
+    color8: '0'
+    color9: '0'
+    comment: ''
+    grid: 'False'
+    gui_hint: 2,0,1,1
+    label1: ''
+    label10: ''
+    label2: ''
+    label3: ''
+    label4: ''
+    label5: ''
+    label6: ''
+    label7: ''
+    label8: ''
+    label9: ''
+    mult: '[]'
+    name: '"Resource grid: 73 bins x 280 symbols (2 frames every 0.2 s)"'
+    ncols: '73'
+    nconnections: '1'
+    nrows: '280'
+    offset: '[]'
+    samp_rate: 73 * 1400
+    type: float
+    update_time: '0.10'
+    x_end_value: '37.0'
+    x_label: '"sub-carrier"'
+    x_start_value: '-36.0'
+    y_end_value: '280.0'
+    y_label: '"OFDM symbol"'
+    y_start_value: '0.0'
+    zmax: '45'
+    zmin: '10'
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [2180, 500]
+    rotation: 0
+    state: enabled
+- name: keep73
+  id: blocks_keep_m_in_n
+  parameters:
+    affinity: ''
+    alias: ''
+    comment: bins 28..100 = the 72 centre sub-carriers + DC (bin 36 of 73)
+    m: '73'
+    maxoutbuf: '0'
+    minoutbuf: '0'
+    n: '128'
+    offset: '28'
+    type: complex
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [1620, 404]
+    rotation: 0
+    state: enabled
+- name: lte
+  id: epy_module
+  parameters:
+    alias: ''
+    comment: 'LTE centre-6-RB library: PSS/SSS, CRS, PBCH/MIB, PCFICH, PDSCH QAM classifier.
+
+      Optional: pip install pycrate (prints the MIB as ASN.1)'
+    source_code: "\"\"\"LTE downlink 'centre-6-RB' receiver library (3GPP TS 36.211\
+      \ / 36.212 / 36.331), normal cyclic prefix.\n\nUsed in GRC as a Python Module\
+      \ block with id `lte`. Pure numpy; pycrate optional (prints the MIB as ASN.1).\n\
+      Sees the central 72 sub-carriers (1.08 MHz) of any LTE carrier at 1.92 MS/s:\n\
+      \  PSS/SSS -> physical cell ID, CRS -> channel per antenna port, PBCH -> MIB\
+      \ (bandwidth, PHICH, SFN, ports),\n  PCFICH (when one of its REGs falls in the\
+      \ centre) -> CFI, and a blind classifier for the PDSCH resource\n  blocks in\
+      \ the centre: transmission scheme (single port / transmit diversity / precoded\
+      \ rank 1 / blind\n  rank 1) and modulation (QPSK / 16 / 64 / 256-QAM) per PRB\
+      \ pair, so each constellation can be displayed.\nTuning, filtering, resampling,\
+      \ FFT and sub-carrier selection are stock GNU Radio blocks.\"\"\"\nimport numpy\
+      \ as np\n\nFS = 1.92e6\nNFFT = 128\nSF_LEN = 1920\nFRAME_LEN = 19200\nCP = [10,\
+      \ 9, 9, 9, 9, 9, 9] * 2\nSYM_START = np.concatenate(([0], np.cumsum([c + NFFT\
+      \ for c in CP])[:-1])).astype(int)\nWIN_START = SYM_START + np.array(CP)\nBACKOFF\
+      \ = 2\nPSS_SYM = 6                                       # last symbol of slot\
+      \ 0 (and slot 10)\nKEEP_OFFSET = 28                                  # stock\
+      \ Keep M in N: bins 28..100 after fftshift (73, DC = 36)\nNSC = 72\nFPOS = np.concatenate((np.arange(-36,\
+      \ 0), np.arange(1, 37))).astype(float)   # true bin of each used sub-carrier\n\
+      \n# -----------------------------------------------------------------------------------\
+      \ generic helpers\n_gold_cache = {}\n\n\ndef gold(c_init, n):\n    key = (int(c_init),\
+      \ int(n))\n    v = _gold_cache.get(key)\n    if v is not None:\n        return\
+      \ v\n    nc, tot = 1600, n + 1600\n    x1 = np.zeros(tot + 31, np.uint8)\n \
+      \   x2 = np.zeros(tot + 31, np.uint8)\n    x1[0] = 1\n    x2[:31] = [(int(c_init)\
+      \ >> i) & 1 for i in range(31)]\n    for i in range(tot):\n        x1[i + 31]\
+      \ = x1[i + 3] ^ x1[i]\n        x2[i + 31] = x2[i + 3] ^ x2[i + 2] ^ x2[i + 1]\
+      \ ^ x2[i]\n    c = (x1[nc:nc + n] ^ x2[nc:nc + n]).astype(np.uint8)\n    if\
+      \ len(_gold_cache) > 3000:\n        _gold_cache.clear()\n    _gold_cache[key]\
+      \ = c\n    return c\n\n\ndef crc_remainder(bits, poly, L):\n    bits = np.atleast_2d(bits).astype(np.int64)\n\
+      \    reg = np.zeros(bits.shape[0], np.int64)\n    top, mask = 1 << (L - 1),\
+      \ (1 << L) - 1\n    for i in range(bits.shape[1]):\n        fb = ((reg & top)\
+      \ > 0).astype(np.int64) ^ bits[:, i]\n        reg = ((reg << 1) & mask) ^ (fb\
+      \ * poly)\n    return ((reg[:, None] >> np.arange(L - 1, -1, -1)) & 1).astype(np.uint8)\n\
+      \n\nCRC16 = 0x1021\n\n\ndef bits_to_int(b):\n    v = 0\n    for x in b:\n  \
+      \      v = (v << 1) | int(x)\n    return v\n\n\n_POLY = (0x6D, 0x4F, 0x57)\n\
+      \n\ndef _parity(x):\n    return bin(x).count('1') & 1\n\n\ndef conv_encode(bits):\n\
+      \    bits = list(bits)\n    sr = 0\n    for b in bits[-6:]:\n        sr = (sr\
+      \ << 1) | b\n    out = []\n    for b in bits:\n        sr = ((sr << 1) | b)\
+      \ & 0x7F\n        out += [_parity(sr & p) for p in _POLY]\n    return np.array(out,\
+      \ np.uint8)\n\n\n_NS = np.arange(64)\n_P0 = _NS >> 1\n_P1 = _P0 | 32\n_S0 =\
+      \ np.array([[1 - 2 * _parity((((p << 1) | (ns & 1)) & 0x7F) & q) for q in _POLY]\
+      \ for ns, p in zip(_NS, _P0)], float)\n_S1 = np.array([[1 - 2 * _parity((((p\
+      \ << 1) | (ns & 1)) & 0x7F) & q) for q in _POLY] for ns, p in zip(_NS, _P1)],\
+      \ float)\n\n\ndef viterbi_tb(llr):\n    llr = np.atleast_2d(llr)\n    H, n3\
+      \ = llr.shape\n    L = n3 // 3\n    r = llr.reshape(H, L, 3)\n    W = min(L,\
+      \ 96)\n    ext = np.concatenate((r[:, L - W:], r, r[:, :W]), axis=1)\n    T\
+      \ = ext.shape[1]\n    M = np.zeros((H, 64))\n    dec = np.zeros((T, H, 64),\
+      \ bool)\n    for t in range(T):\n        m0 = M[:, _P0] + ext[:, t] @ _S0.T\n\
+      \        m1 = M[:, _P1] + ext[:, t] @ _S1.T\n        d = m1 > m0\n        dec[t]\
+      \ = d\n        M = np.where(d, m1, m0)\n        M -= M.max(axis=1, keepdims=True)\n\
+      \    st = np.argmax(M, axis=1)\n    bits = np.zeros((H, T), np.uint8)\n    hidx\
+      \ = np.arange(H)\n    for t in range(T - 1, -1, -1):\n        bits[:, t] = st\
+      \ & 1\n        st = (st >> 1) | (dec[t, hidx, st].astype(int) << 5)\n    return\
+      \ bits[:, W:W + L]\n\n\n_PERM_CC = [1, 17, 9, 25, 5, 21, 13, 29, 3, 19, 11,\
+      \ 27, 7, 23, 15, 31,\n            0, 16, 8, 24, 4, 20, 12, 28, 2, 18, 10, 26,\
+      \ 6, 22, 14, 30]\n_rm_cache = {}\n\n\ndef rm_conv_map(D, E):\n    key = (D,\
+      \ E)\n    if key in _rm_cache:\n        return _rm_cache[key]\n    nrows = (D\
+      \ - 1) // 32 + 1\n    nd = nrows * 32 - D\n    w = []\n    for s in range(3):\n\
+      \        for j in range(32):\n            for i in range(nrows):\n         \
+      \       pos = i * 32 + _PERM_CC[j]\n                w.append(-1 if pos < nd\
+      \ else (pos - nd) * 3 + s)\n    w = [x for x in w if x >= 0]\n    idx = np.array([w[k\
+      \ % len(w)] for k in range(E)])\n    _rm_cache[key] = idx\n    return idx\n\n\
+      \ndef rm_conv_rx(llr_e, D):\n    llr_e = np.atleast_2d(llr_e)\n    idx = rm_conv_map(D,\
+      \ llr_e.shape[1])\n    out = np.zeros((llr_e.shape[0], 3 * D))\n    for h in\
+      \ range(llr_e.shape[0]):\n        np.add.at(out[h], idx, llr_e[h])\n    return\
+      \ out\n\n\ndef sfbc_eq(ya, yb, h0a, h0b, h1a, h1b):\n    \"\"\"Exact 2x2 solve\
+      \ of one SFBC pair: ya = h0a x0 - h1a x1*, yb = h0b x1 + h1b x0*.\n    Returns\
+      \ (x0, x1, noise gain v0, v1).\"\"\"\n    a, b, c, d = h0a, -h1a, np.conj(h1b),\
+      \ np.conj(h0b)\n    det = a * d - b * c\n    det = np.where(np.abs(det) < 1e-15,\
+      \ 1e-15, det)\n    x0 = (d * ya - b * np.conj(yb)) / det\n    x1 = np.conj((-c\
+      \ * ya + a * np.conj(yb)) / det)\n    v0 = (np.abs(d) ** 2 + np.abs(b) ** 2)\
+      \ / np.abs(det) ** 2\n    v1 = (np.abs(c) ** 2 + np.abs(a) ** 2) / np.abs(det)\
+      \ ** 2\n    return x0, x1, v0, v1\n\n\ndef txd_eq(y, H, ports):\n    \"\"\"\
+      Transmit-diversity combining of a RE sequence y (len divisible by 2 / 4) with\
+      \ per-port channels\n    H (4, len). Returns (symbols, noise gain).\"\"\"\n\
+      \    n = len(y)\n    z = np.empty(n, complex)\n    v = np.empty(n)\n    if ports\
+      \ == 2:\n        x0, x1, v0, v1 = sfbc_eq(y[0::2], y[1::2], H[0, 0::2], H[0,\
+      \ 1::2], H[1, 0::2], H[1, 1::2])\n        z[0::2], z[1::2], v[0::2], v[1::2]\
+      \ = x0, x1, v0, v1\n    else:                                       # SFBC-FSTD:\
+      \ (4i, 4i+1) on ports 0/2, (4i+2, 4i+3) on ports 1/3\n        for off, (pa,\
+      \ pb) in ((0, (0, 2)), (2, (1, 3))):\n            ia, ib = np.arange(off, n,\
+      \ 4), np.arange(off + 1, n, 4)\n            x0, x1, v0, v1 = sfbc_eq(y[ia],\
+      \ y[ib], H[pa, ia], H[pa, ib], H[pb, ia], H[pb, ib])\n            z[ia], z[ib],\
+      \ v[ia], v[ib] = x0, x1, v0, v1\n    return z * np.sqrt(2), v * 2\n\n\ndef qpsk_llr(z):\n\
+      \    out = np.empty(2 * len(z))\n    out[0::2] = z.real\n    out[1::2] = z.imag\n\
+      \    return out\n\n\n# -----------------------------------------------------------------------------------\
+      \ PSS / SSS\nPSS_ROOT = [25, 29, 34]\n\n\ndef pss_seq(nid2):\n    u = PSS_ROOT[nid2]\n\
+      \    n = np.arange(62)\n    d = np.where(n < 31, np.exp(-1j * np.pi * u * n\
+      \ * (n + 1) / 63), np.exp(-1j * np.pi * u * (n + 1) * (n + 2) / 63))\n    return\
+      \ d\n\n\ndef seq62_to_72(d):\n    \"\"\"62-long PSS/SSS sequence -> 72 used\
+      \ sub-carriers (5 empty on each side).\"\"\"\n    x = np.zeros(72, complex)\n\
+      \    x[5:67] = d\n    return x\n\n\ndef pss_time(nid2, cp=9):\n    bins = np.zeros(NFFT,\
+      \ complex)\n    k = np.concatenate((np.arange(-31, 0), np.arange(1, 32)))\n\
+      \    bins[k % NFFT] = pss_seq(nid2)\n    v = np.fft.ifft(bins) * NFFT\n    t\
+      \ = np.concatenate((v[-cp:], v))\n    return t / np.sqrt(np.sum(np.abs(t) **\
+      \ 2))\n\n\ndef _mseq(taps, n=31):\n    x = [0, 0, 0, 0, 1]\n    while len(x)\
+      \ < n:\n        i = len(x) - 5\n        x.append(sum(x[i + t] for t in taps)\
+      \ % 2)\n    return 1 - 2 * np.array(x[:n])\n\n\n_ST = _mseq((2, 0))\n_CT = _mseq((3,\
+      \ 0))\n_ZT = _mseq((4, 2, 1, 0))\n\n\ndef sss_seq(nid1, nid2, sf5):\n    qp\
+      \ = nid1 // 30\n    q = (nid1 + qp * (qp + 1) // 2) // 30\n    mp = nid1 + q\
+      \ * (q + 1) // 2\n    m0 = mp % 31\n    m1 = (m0 + mp // 31 + 1) % 31\n    n\
+      \ = np.arange(31)\n    s0, s1 = _ST[(n + m0) % 31], _ST[(n + m1) % 31]\n   \
+      \ c0, c1 = _CT[(n + nid2) % 31], _CT[(n + nid2 + 3) % 31]\n    z0, z1 = _ZT[(n\
+      \ + m0 % 8) % 31], _ZT[(n + m1 % 8) % 31]\n    d = np.empty(62)\n    if not\
+      \ sf5:\n        d[0::2], d[1::2] = s0 * c0, s1 * c1 * z0\n    else:\n      \
+      \  d[0::2], d[1::2] = s1 * c0, s0 * c1 * z1\n    return d\n\n\n_SSS_BANK = {}\n\
+      \n\ndef sss_bank(nid2):\n    if nid2 not in _SSS_BANK:\n        _SSS_BANK[nid2]\
+      \ = np.array([[sss_seq(n1, nid2, h) for h in (0, 1)] for n1 in range(168)])\
+      \   # (168, 2, 62)\n    return _SSS_BANK[nid2]\n\n\n# -----------------------------------------------------------------------------------\
+      \ CRS\ndef crs_positions(pci, port, ns, l):\n    \"\"\"Window column indices\
+      \ (0..71) and CRS values of `port` in slot ns, symbol l (of the slot), or None.\"\
+      \"\"\n    vs = pci % 6\n    if port in (0, 1):\n        if l == 0:\n       \
+      \     v = 0 if port == 0 else 3\n        elif l == 4:\n            v = 3 if\
+      \ port == 0 else 0\n        else:\n            return None\n    else:\n    \
+      \    if l != 1:\n            return None\n        v = 3 * (ns % 2) + (0 if port\
+      \ == 2 else 3)\n    cols = 6 * np.arange(12) + (v + vs) % 6\n    c = gold(1024\
+      \ * (7 * (ns + 1) + l + 1) * (2 * pci + 1) + 2 * pci + 1, 2 * 220)\n    m =\
+      \ np.arange(12) + 104                           # centre 6 RBs <-> m' = 104\
+      \ .. 115 for any bandwidth\n    val = ((1 - 2.0 * c[2 * m]) + 1j * (1 - 2.0\
+      \ * c[2 * m + 1])) / np.sqrt(2)\n    return cols, val\n\n\n_crs_cache = {}\n\
+      \n\ndef crs_table(pci, port):\n    \"\"\"[(t (0..139), cols, values)] for one\
+      \ frame.\"\"\"\n    key = (pci, port)\n    if key not in _crs_cache:\n     \
+      \   out = []\n        for ns in range(20):\n            for l in range(7):\n\
+      \                r = crs_positions(pci, port, ns, l)\n                if r is\
+      \ not None:\n                    out.append((ns * 7 + l, r[0], r[1]))\n    \
+      \    _crs_cache[key] = out\n    return _crs_cache[key]\n\n\ndef crs_mask(pci,\
+      \ ports):\n    \"\"\"(140, 72) bool: REs used by CRS of `ports` antenna ports.\"\
+      \"\"\n    m = np.zeros((140, NSC), bool)\n    for p in range(ports):\n     \
+      \   for t, cols, _ in crs_table(pci, p):\n            m[t, cols] = True\n  \
+      \  return m\n\n\ndef chest(G, pci, port):\n    \"\"\"Frame-wide channel estimate\
+      \ for one CRS port: common phase drift, per-pilot-sub-carrier average,\n   \
+      \ interpolation over the true bin positions, common linear trend in time. Returns\
+      \ (H (140,72), nvar, power).\"\"\"\n    tab = crs_table(pci, port)\n    t =\
+      \ np.concatenate([np.full(12, tt) for tt, _, _ in tab]).astype(float)\n    k\
+      \ = np.concatenate([c for _, c, _ in tab])\n    h = np.concatenate([G[tt, c]\
+      \ * np.conj(v) for tt, c, v in tab])\n    # drift: consecutive pilots on the\
+      \ same sub-carrier\n    acc, dts = 0j, []\n    for q in np.unique(k):\n    \
+      \    sel = np.where(k == q)[0]\n        acc += np.sum(h[sel[1:]] * np.conj(h[sel[:-1]]))\n\
+      \        dts.append(np.mean(np.diff(t[sel])) if len(sel) > 1 else 7)\n    w\
+      \ = np.angle(acc) / np.mean(dts)\n    hd = h * np.exp(-1j * w * t)\n    kp =\
+      \ np.unique(k)\n    Hk = np.array([hd[k == q].mean() for q in kp])\n    fp =\
+      \ FPOS[kp]\n    beta = np.angle(np.sum(Hk[1:] * np.conj(Hk[:-1]) ** 1)) / np.mean(np.diff(fp))\n\
+      \    Rk = Hk * np.exp(-1j * beta * fp)\n    R = np.interp(FPOS, fp, Rk.real)\
+      \ + 1j * np.interp(FPOS, fp, Rk.imag)\n    for side in (FPOS < fp[0], FPOS >\
+      \ fp[-1]):\n        if np.any(side):\n            a, b = (0, 1) if side[0] else\
+      \ (-2, -1)\n            sl = (Rk[b] - Rk[a]) / (fp[b] - fp[a])\n           \
+      \ R[side] = Rk[a] + sl * (FPOS[side] - fp[a])\n    Hf = R * np.exp(1j * beta\
+      \ * FPOS)\n    idx = np.searchsorted(kp, k)\n    ratio = hd / Hk[idx]\n    tm\
+      \ = t.mean()\n    A = np.vstack((np.ones(len(t)), t - tm)).T\n    coef = np.linalg.lstsq(A,\
+      \ ratio, rcond=None)[0]\n    fit = (coef[0] + coef[1] * (t - tm)) * Hk[idx]\n\
+      \    nvar = max(np.sum(np.abs(hd - fit) ** 2) / max(len(h) - len(kp) - 2, 1),\
+      \ 1e-12)\n    tt = np.arange(140)[:, None]\n    H = (coef[0] + coef[1] * (tt\
+      \ - tm)) * Hf[None, :] * np.exp(1j * w * tt)\n    return H, nvar, float(np.mean(np.abs(Hk)\
+      \ ** 2))\n\n\n# -----------------------------------------------------------------------------------\
+      \ PBCH / MIB\ndef cpe_correct(G, H, pci, ports):\n    \"\"\"Common phase error\
+      \ per OFDM symbol (RTL phase noise, residual CFO wobble): measured on every\
+      \ CRS symbol\n    against the frame-wide channel model, interpolated to all\
+      \ 140 symbols and folded into H (in place).\"\"\"\n    ts, ph = [], []\n   \
+      \ for t in range(140):\n        acc = 0j\n        for p in range(ports):\n \
+      \           for tt, cols, val in crs_by_t(pci, p).get(t, ()):\n            \
+      \    acc += np.vdot(H[p][t, cols] * val, G[t, cols])\n        if acc != 0:\n\
+      \            ts.append(t)\n            ph.append(np.angle(acc))\n    if len(ts)\
+      \ < 2:\n        return\n    ph = np.unwrap(ph)\n    phi = np.interp(np.arange(140),\
+      \ ts, ph)\n    rot = np.exp(1j * phi)[:, None]\n    for p in range(ports):\n\
+      \        H[p] = H[p] * rot\n\n\n_crs_t_cache = {}\n\n\ndef crs_by_t(pci, port):\n\
+      \    key = (pci, port)\n    if key not in _crs_t_cache:\n        d = {}\n  \
+      \      for t, cols, val in crs_table(pci, port):\n            d.setdefault(t,\
+      \ []).append((t, cols, val))\n        _crs_t_cache[key] = d\n    return _crs_t_cache[key]\n\
+      \n\ndef pbch_re(pci):\n    \"\"\"(t, col) of the 240 PBCH REs of subframe 0\
+      \ (slot 1, symbols 0..3), k first then l.\"\"\"\n    out = []\n    for l in\
+      \ range(4):\n        for j in range(NSC):\n            if l in (0, 1) and (j\
+      \ - pci % 6) % 3 == 0:\n                continue\n            out.append((7\
+      \ + l, j))\n    return out\n\n\nCRC_MASK = {1: np.zeros(16, np.uint8), 2: np.ones(16,\
+      \ np.uint8), 4: np.array([0, 1] * 8, np.uint8)}\nBW_RB = [6, 15, 25, 50, 75,\
+      \ 100]\n\n\ndef parse_mib(b):\n    b = [int(x) for x in b]\n    return {'n_rb':\
+      \ BW_RB[bits_to_int(b[0:3])], 'phich_dur': ['normal', 'extended'][b[3]],\n \
+      \           'phich_res': ['1/6', '1/2', '1', '2'][bits_to_int(b[4:6])], 'sfn8':\
+      \ bits_to_int(b[6:14]),\n            'sib1_br': bits_to_int(b[14:19]), 'si_unchanged_br':\
+      \ b[19], 'spare': b[20:24]}\n\n\ndef mib_asn(bits):\n    try:\n        from\
+      \ pycrate_asn1dir import RRCLTE\n        M = RRCLTE.EUTRA_RRC_Definitions.BCCH_BCH_Message\n\
+      \        v = bits_to_int(bits)\n        M.from_uper(v.to_bytes(3, 'big'))\n\
+      \        return M.to_asn1()\n    except Exception:\n        return None\n\n\n\
+      # -----------------------------------------------------------------------------------\
+      \ PCFICH\nCFI_CW = [np.array([[0, 1, 1], [1, 0, 1], [1, 1, 0]][i] * 11)[:32]\
+      \ for i in range(3)]\n\n\ndef pcfich_regs(pci, n_rb):\n    \"\"\"For each of\
+      \ the 4 PCFICH quadruplets: start sub-carrier k (carrier-wide) of its REG in\
+      \ symbol 0.\"\"\"\n    kbar = 6 * (pci % (2 * n_rb))\n    return [(kbar + (i\
+      \ * n_rb // 2) * 6) % (12 * n_rb) for i in range(4)]\n\n\n# -----------------------------------------------------------------------------------\
+      \ precoders\nCB2 = np.array([[1, 1], [1, -1], [1, 1j], [1, -1j]]) / np.sqrt(2)\n\
+      _U4 = [[1, -1, -1, -1], [1, -1j, 1, 1j], [1, 1, -1, 1], [1, 1j, 1, -1j],\n \
+      \      [1, (-1 - 1j) / np.sqrt(2), -1j, (1 - 1j) / np.sqrt(2)], [1, (1 - 1j)\
+      \ / np.sqrt(2), 1j, (-1 - 1j) / np.sqrt(2)],\n       [1, (1 + 1j) / np.sqrt(2),\
+      \ -1j, (-1 + 1j) / np.sqrt(2)], [1, (-1 + 1j) / np.sqrt(2), 1j, (1 + 1j) / np.sqrt(2)],\n\
+      \       [1, -1, 1, 1], [1, -1j, -1, -1j], [1, 1, 1, -1], [1, 1j, -1, 1j],\n\
+      \       [1, -1, -1, 1], [1, -1, 1, -1], [1, 1, -1, -1], [1, 1, 1, 1]]\n\n\n\
+      def _cb4():\n    out = []\n    for u in _U4:\n        u = np.array(u, complex)[:,\
+      \ None]\n        W = np.eye(4) - 2 * (u @ u.conj().T) / (u.conj().T @ u)[0,\
+      \ 0]\n        out.append(W[:, 0] / 2)\n    return np.array(out)\n\n\nCB4 = _cb4()\n\
+      \n# -----------------------------------------------------------------------------------\
+      \ QAM\nQAM_M = [4, 16, 64, 256]\n\n\ndef qam_levels(M):\n    m = int(np.sqrt(M))\n\
+      \    lv = np.arange(-(m - 1), m, 2, dtype=float)\n    return lv / np.sqrt(2\
+      \ * (M - 1) / 3)\n\n\nQAM_LV = {M: qam_levels(M) for M in QAM_M}\nQAM_FLOOR\
+      \ = {M: 2 * (QAM_LV[M][1] - QAM_LV[M][0]) ** 2 / 12 for M in QAM_M}\nQAM_NAME\
+      \ = {4: 'QPSK', 16: '16QAM', 64: '64QAM', 256: '256QAM'}\n\n\ndef qam_slice(z,\
+      \ M):\n    lv = QAM_LV[M]\n    d = lv[1] - lv[0]\n    hi = len(lv) - 1\n   \
+      \ re = np.rint((z.real - lv[0]) * (1 / d))\n    im = np.rint((z.imag - lv[0])\
+      \ * (1 / d))\n    np.clip(re, 0, hi, out=re)\n    np.clip(im, 0, hi, out=im)\n\
+      \    return (re * d + lv[0]) + 1j * (im * d + lv[0])\n\n\ndef qam_fit(z, M,\
+      \ it=3):\n    \"\"\"Decision-directed complex gain fit to M-QAM. Returns (normalised\
+      \ symbols, EVM (linear)).\"\"\"\n    z = z / (np.sqrt(np.mean(np.abs(z) ** 2))\
+      \ + 1e-12)\n    for _ in range(it):\n        q = qam_slice(z, M)\n        g\
+      \ = np.vdot(q, z) / (np.vdot(q, q).real + 1e-12)\n        z = z / (g + 1e-12)\n\
+      \    q = qam_slice(z, M)\n    return z, float(np.mean(np.abs(z - q) ** 2))\n\
+      \n\ndef qam_fit_rows(Z, W, M, it=3):\n    \"\"\"Row-wise qam_fit for a padded\
+      \ matrix Z with validity mask W.\"\"\"\n    n = W.sum(1)\n    rms = np.sqrt((np.abs(Z)\
+      \ ** 2 * W).sum(1) / n)\n    Z = Z / (rms[:, None] + 1e-12)\n    for _ in range(it):\n\
+      \        Q = qam_slice(Z, M)\n        g = (np.conj(Q) * Z * W).sum(1) / ((np.abs(Q)\
+      \ ** 2 * W).sum(1) + 1e-12)\n        Z = Z / (g[:, None] + 1e-12)\n    Q = qam_slice(Z,\
+      \ M)\n    return Z, (np.abs(Z - Q) ** 2 * W).sum(1) / n\n\n\nACCEPT = {4: 0.35,\
+      \ 16: 0.4, 64: 0.65, 256: 0.4}     # 64QAM down to ~20 dB MER; 256QAM only when\
+      \ crisp (>28 dB)\n\n\ndef classify(z):\n    \"\"\"Smallest QAM order whose grid\
+      \ the symbols fit much tighter than chance.\n    Returns (M or None, normalised\
+      \ symbols, EVM, score = EVM / floor).\"\"\"\n    best = None\n    for M in QAM_M:\n\
+      \        zz, evm = qam_fit(z, M)\n        r = evm / QAM_FLOOR[M]\n        if\
+      \ r < ACCEPT[M]:\n            return M, zz, evm, r\n        if best is None\
+      \ or r < best[3]:\n            best = (None, zz, evm, r)\n    return best\n\n\
+      \ndef blind_rank1(y, h0):\n    \"\"\"Rank-1 transmission with unknown precoding/beamforming:\
+      \ remove the common delay slope with the\n    port-0 phase, then a single complex\
+      \ gain from the 4th-power (square-QAM) phase and the RMS.\"\"\"\n    z = y *\
+      \ np.exp(-1j * np.angle(h0))\n    m4 = np.mean(z ** 4)\n    ph = np.angle(-m4)\
+      \ / 4\n    return z * np.exp(-1j * ph)\n\n\n# -----------------------------------------------------------------------------------\
+      \ front end\n_CP_IDX = np.concatenate([(s // 14) * SF_LEN + SYM_START[s % 14]\
+      \ + np.arange(2, CP[s % 14]) for s in range(140)])\n\n\nclass Sync(object):\n\
+      \    \"\"\"PSS acquisition (3 roots x CFO grid), then per-frame timing (PSS)\
+      \ and CFO (cyclic prefix) tracking.\n    Outputs 10 ms frames of 140 x 128 samples,\
+      \ CP removed. The frame starts at a PSS; whether that PSS was\n    subframe\
+      \ 0 or 5 is decided later by the SSS in the decoder.\"\"\"\n\n    def __init__(self,\
+      \ cfo_span=10000.0, cfo_step=1000.0, log=print):\n        self.log = log\n \
+      \       self.tpl = [pss_time(n) for n in range(3)]\n        self.cfo_span, self.cfo_step\
+      \ = cfo_span, cfo_step\n        self.reset()\n\n    def reset(self):\n     \
+      \   self.buf = np.zeros(0, np.complex64)\n        self.buf0 = 0\n        self.locked\
+      \ = False\n        self.cfo = 0.0\n        self.phase = 0.0\n        self.next_start\
+      \ = 0\n        self.tacc = 0.0\n        self.misses = 0\n        self.epoch\
+      \ = getattr(self, 'epoch', 0)\n        self.seq = 0\n        self.last = None\n\
+      \        self.fails = 0\n        self.mstat = []\n\n    def _pss_metric(self,\
+      \ x, pos, nid2, rng_=3):\n        t = self.tpl[nid2]\n        L = len(t)\n \
+      \       cs = {}\n        for d in range(-rng_, rng_ + 1):\n            seg =\
+      \ x[pos + d: pos + d + L]\n            if len(seg) < L or pos + d < 0:\n   \
+      \             continue\n            cs[d] = abs(np.vdot(t, seg)) ** 2 / (np.vdot(seg,\
+      \ seg).real + 1e-20)\n        if not cs:\n            return 0.0, 0.0\n    \
+      \    d = max(cs, key=cs.get)\n        frac = 0.0\n        if d - 1 in cs and\
+      \ d + 1 in cs:\n            a, b0, c = cs[d - 1], cs[d], cs[d + 1]\n       \
+      \     den = a - 2 * b0 + c\n            if den < 0:\n                frac =\
+      \ 0.5 * (a - c) / den\n        return cs[d], d + frac\n\n    def _cp_cfo(self,\
+      \ x):\n        \"\"\"Residual CFO from cyclic-prefix correlation over one frame\
+      \ (x starts at the frame start).\"\"\"\n        a = x[_CP_IDX]\n        b =\
+      \ x[_CP_IDX + NFFT]\n        return np.angle(np.vdot(a, b)) * FS / (2 * np.pi\
+      \ * NFFT)\n\n    def _acquire(self):\n        need = 2 * FRAME_LEN + 200\n \
+      \       if len(self.buf) < need:\n            return False\n        x = self.buf[:need].astype(complex)\n\
+      \        L = len(self.tpl[0])\n        nfft = 1 << int(np.ceil(np.log2(len(x)\
+      \ + L)))\n        df = FS / nfft\n        X = np.fft.fft(x, nfft)\n        e\
+      \ = np.convolve(np.abs(x) ** 2, np.ones(L))[L - 1:len(x)] + 1e-20\n        good\
+      \ = getattr(self, 'good', None)            # (root, cfo, metric) of the last\
+      \ stable lock\n        if good is not None and self.fails < 3:\n           \
+      \ span = (good[1] - 1500, good[1] + 1500)\n            roots = [good[0]]\n \
+      \       else:\n            span = (-self.cfo_span, self.cfo_span)\n        \
+      \    roots = [0, 1, 2]\n        step = max(1, int(round(min(self.cfo_step, 500.0\
+      \ if self.last else self.cfo_step) / df)))\n        ks = np.arange(int(np.ceil(span[0]\
+      \ / df)), int(np.floor(span[1] / df)) + 1, step)\n        base = np.arange(nfft)\n\
+      \        P = FRAME_LEN // 2\n        best = (0, 0, 0, 0, 0)\n        for r in\
+      \ roots:\n            Tf = np.fft.fft(np.conj(self.tpl[r][::-1]), nfft)\n  \
+      \          for c0 in range(0, len(ks), 8):\n                kk = ks[c0:c0 +\
+      \ 8]\n                C = np.fft.ifft(X[(base[None, :] + kk[:, None]) % nfft]\
+      \ * Tf[None, :], axis=1)[:, L - 1:len(x)]\n                M = np.abs(C) **\
+      \ 2 / e[None, :]\n                nf = M.shape[1] // P\n                F =\
+      \ M[:, :nf * P].reshape(len(kk), nf, P).mean(1)\n                h, i = np.unravel_index(int(np.argmax(F)),\
+      \ F.shape)\n                if F[h, i] > best[0]:\n                    best\
+      \ = (F[h, i], i, kk[h] * df, F[h, i] / (np.median(F[h]) + 1e-20), r)\n     \
+      \   pk, i, f, ratio, r = best\n        if ratio < 15 or pk < 0.05:\n       \
+      \     self.fails += 1\n            self.log('[sync] searching... best PSS metric\
+      \ %.3f (ratio %.1f) at CFO %+.0f Hz' % (pk, ratio, f))\n            drop = FRAME_LEN\n\
+      \            self.buf = self.buf[drop:]\n            self.buf0 += drop\n   \
+      \         return False\n        n = np.arange(len(x))\n        xc = x * np.exp(-2j\
+      \ * np.pi * f * n / FS)\n        m1, d = self._pss_metric(xc, i, r, 6)\n   \
+      \     pos = i + int(round(d))\n        start = pos - SYM_START[PSS_SYM]\n  \
+      \      while start < 0:\n            start += P\n        if start + FRAME_LEN\
+      \ + NFFT < len(xc):\n            res = self._cp_cfo(xc[start:])\n          \
+      \  if abs(res) < 0.75 * self.cfo_step:          # only trust the CP estimate\
+      \ as a refinement\n                f += res\n        if good is not None and\
+      \ self.fails < 3 and m1 < 0.5 * good[2]:\n            self.fails += 1      \
+      \                       # much weaker than the lock we lost: not trusted\n \
+      \           self.log('[sync] re-acquisition too weak (metric %.2f vs %.2f before),\
+      \ retrying' % (m1, good[2]))\n            self.buf = self.buf[FRAME_LEN:]\n\
+      \            self.buf0 += FRAME_LEN\n            return False\n        self.cfo,\
+      \ self.nid2 = f, r\n        self.next_start = self.buf0 + start\n        self.phase\
+      \ = -2 * np.pi * self.cfo * start / FS\n        self.thr = max(0.25 * m1, 0.03)\n\
+      \        self.locked = True\n        self.misses = 0\n        self.last = (r,\
+      \ self.cfo)\n        self.fails = 0\n        self.epoch += 1\n        self.seq\
+      \ = self.epoch * 1000000\n        self.log('[sync] PSS found: N_ID2 = %d, metric\
+      \ %.2f, CFO %+.1f Hz (%+.2f ppm at 900 MHz), frame start at sample %d'\n   \
+      \              % (r, m1, self.cfo, self.cfo / 900.0, self.next_start))\n   \
+      \     return True\n\n    def half_shift(self):\n        \"\"\"Request from the\
+      \ decoder (SSS said the PSS we locked on was subframe 5): move the frame grid\n\
+      \        by 5 ms. Applied at the next frame; frames after it carry seq + 500000.\"\
+      \"\"\n        self.want_half = True\n\n    def feed(self, samples):\n      \
+      \  self.buf = np.concatenate((self.buf, np.asarray(samples, np.complex64)))\n\
+      \        out = []\n        while True:\n            if getattr(self, 'want_half',\
+      \ False) and self.locked:\n                self.want_half = False\n        \
+      \        self.next_start += FRAME_LEN // 2\n                self.phase = (self.phase\
+      \ - 2 * np.pi * self.cfo * (FRAME_LEN // 2) / FS) % (2 * np.pi)\n          \
+      \      if self.seq % 1000000 < 500000:\n                    self.seq += 500000\n\
+      \                self.log('[sync] frame grid moved by 5 ms (subframe 0 now starts\
+      \ each frame)')\n            if not self.locked:\n                if not self._acquire():\n\
+      \                    break\n                continue\n            rel = self.next_start\
+      \ - self.buf0\n            if rel < BACKOFF:\n                self.next_start\
+      \ += FRAME_LEN\n                continue\n            if len(self.buf) < rel\
+      \ + FRAME_LEN + NFFT + 8:\n                break\n            seg = self.buf[rel\
+      \ - BACKOFF: rel + FRAME_LEN + 8].astype(complex)\n            ph = self.phase\
+      \ - 2 * np.pi * self.cfo * (np.arange(len(seg)) - BACKOFF) / FS\n          \
+      \  x = seg * np.exp(1j * ph)\n            m_a, d_a = self._pss_metric(x, BACKOFF\
+      \ + SYM_START[PSS_SYM], self.nid2)\n            m_b, d_b = self._pss_metric(x,\
+      \ BACKOFF + SF_LEN * 5 + SYM_START[PSS_SYM], self.nid2)\n            m, delta\
+      \ = (m_a + m_b) / 2, (d_a + d_b) / 2\n            cfo_res = self._cp_cfo(x[BACKOFF:])\n\
+      \            idx = (np.arange(140) // 14) * SF_LEN + WIN_START[np.arange(140)\
+      \ % 14]\n            frame = np.stack([x[i: i + NFFT] for i in idx]).astype(np.complex64)\n\
+      \            out.append((frame, {'seq': self.seq, 'cfo': self.cfo, 'pss': m,\
+      \ 'nid2': self.nid2}))\n            self.mstat = (self.mstat + [m])[-500:]\n\
+      \            if self.seq % 500 == 499:\n                self.log('[sync] locked:\
+      \ PSS metric avg %.2f (min %.2f), CFO %+.1f Hz'\n                         %\
+      \ (np.mean(self.mstat), np.min(self.mstat), self.cfo))\n                if np.min(self.mstat)\
+      \ > 0.5 * np.mean(self.mstat):\n                    self.good = (self.nid2,\
+      \ self.cfo, float(np.mean(self.mstat)))\n            self.seq += 1\n       \
+      \     step = 0\n            if m > self.thr:\n                self.misses =\
+      \ 0\n                self.cfo += 0.3 * float(np.clip(cfo_res, -300.0, 300.0))\
+      \   # a sample slip cannot fling the CFO\n                self.tacc += 0.4 *\
+      \ delta\n                step = int(np.round(self.tacc))\n                self.tacc\
+      \ -= step\n            else:\n                self.misses += 1\n           \
+      \ adv = FRAME_LEN + step\n            self.phase = (self.phase - 2 * np.pi *\
+      \ self.cfo * adv / FS) % (2 * np.pi)\n            self.next_start += adv\n \
+      \           if self.misses > 10:\n                self.log('[sync] PSS lost,\
+      \ re-acquiring')\n                keep = max(self.next_start - self.buf0, 0)\n\
+      \                self.buf = self.buf[keep:]\n                self.buf0 += keep\n\
+      \                self.locked = False\n                continue\n           \
+      \ drop = self.next_start - self.buf0 - 4 * NFFT\n            if drop > 0:\n\
+      \                self.buf = self.buf[drop:]\n                self.buf0 += drop\n\
+      \        return out\n\n\n# -----------------------------------------------------------------------------------\
+      \ decoder\nCLASS_ID = {None: 5, 4: 1, 16: 2, 64: 3, 256: 4}\n\n\nclass Decoder(object):\n\
+      \    \"\"\"Input: one frame of 140 x 73 FFT bins (stock FFT + Keep 73 in 128,\
+      \ DC in the middle) per call.\n    Callbacks: log(str), msg(str) for the text\
+      \ port, const(name, z) for constellation plots, vec(name, v).\"\"\"\n\n    CLASSIFY_EVERY\
+      \ = 8          # PDSCH classification on every 8th frame (CPU); statistics are\
+      \ sampled\n    REPORT = 62                 # classified frames between [pdsch]\
+      \ summaries (~5 s)\n\n    def __init__(self, log=print, msg=None, const=None,\
+      \ vec=None, req=None):\n        self.log = log\n        self.req = req     \
+      \         # callback to the Sync block (half-frame shift), or None\n       \
+      \ self.msg = msg or (lambda s: None)\n        self.const = const or (lambda\
+      \ name, z: None)\n        self.vec = vec or (lambda name, v: None)\n       \
+      \ self.st_reset()\n        self.reset()\n\n    def reset(self):\n        self.nid2\
+      \ = None\n        self.n2acc = np.zeros(3)\n        self.n2cnt = 0\n       \
+      \ self.sss_acc = None\n        self.sss_cnt = 0\n        self.pci = None\n \
+      \       self.shift = None\n        self.prev = None\n        self.pbch_buf =\
+      \ []\n        self.mib = None\n        self.mib_bits = None\n        self.ports\
+      \ = None\n        self.o = None\n        self.mib_fail = 0\n        self.frames\
+      \ = 0\n        self._re_cache = {}\n        self.asked = False\n\n    def st_reset(self):\n\
+      \        self.st = {'pairs': 0, 'data': 0, 'cls': {k: 0 for k in (4, 16, 64,\
+      \ 256, None)},\n                   'evm': {k: [] for k in (4, 16, 64, 256)},\
+      \ 'scheme': {}, 'cfi': {}, 'frames': 0, 'pwr': {}}\n\n    # ------------------------------------------------------------\
+      \ cell search\n    def _cell_search(self, G):\n        if self.nid2 is None:\n\
+      \            for t in (PSS_SYM, 70 + PSS_SYM):\n                y = G[t]\n \
+      \               for r in range(3):\n                    d = seq62_to_72(pss_seq(r))\n\
+      \                    # coherent over neighbouring sub-carriers: sum of products\
+      \ of adjacent pairs\n                    p = y * np.conj(d)\n              \
+      \      self.n2acc[r] += abs(np.sum(p[1:] * np.conj(p[:-1])))\n            self.n2cnt\
+      \ += 1\n            if self.n2cnt >= 4:\n                self.nid2 = int(np.argmax(self.n2acc))\n\
+      \            return\n        bank = sss_bank(self.nid2)                    \
+      \ # (168, 2, 62)\n        d = pss_seq(self.nid2)\n        sc = np.zeros((168,\
+      \ 2))\n        for half, t in ((0, PSS_SYM), (1, 70 + PSS_SYM)):\n         \
+      \   h = G[t, 5:67] / d\n            s = G[t - 1, 5:67] * np.conj(h) / (np.abs(h)\
+      \ ** 2 + 1e-12)\n            corr = bank @ s.real                          #\
+      \ (168, 2): which SSS (sf0 / sf5) sits here\n            # shift 0: symbol 5\
+      \ holds sf0-SSS, symbol 75 holds sf5-SSS; shift 1: the other way round\n   \
+      \         sc[:, 0] += corr[:, half]\n            sc[:, 1] += corr[:, 1 - half]\n\
+      \        self.sss_acc = sc if self.sss_acc is None else self.sss_acc + sc\n\
+      \        self.sss_cnt += 1\n        if self.sss_cnt >= 4:\n            a = self.sss_acc\n\
+      \            n1, sh = np.unravel_index(int(np.argmax(a)), a.shape)\n       \
+      \     ratio = a[n1, sh] / (np.median(np.abs(a)) + 1e-12)\n            if ratio\
+      \ > 6:\n                self.pci = 3 * int(n1) + self.nid2\n               \
+      \ self.shift = int(sh)\n                self.msg('Cell found: PCI = %d (N_ID1\
+      \ %d, N_ID2 %d), normal cyclic prefix' % (self.pci, n1, self.nid2))\n      \
+      \          self.log('[cell] PCI %d: SSS %.1fx the median; frame boundary %s'\
+      \ % (\n                    self.pci, ratio, 'as synchronised' if sh == 0 else\
+      \ 'is 5 ms later than the sync block assumed'))\n            elif self.sss_cnt\
+      \ > 40:\n                self.sss_acc, self.sss_cnt = None, 0\n\n    # ------------------------------------------------------------\
+      \ PBCH\n    def _pbch_llr(self, entry, ports):\n        y, Hs, nv = entry\n\
+      \        if ports == 1:\n            z = y * np.conj(Hs[0]) / nv\n         \
+      \   return qpsk_llr(z), y / Hs[0]\n        z, v = txd_eq(y, Hs, ports)\n   \
+      \     return qpsk_llr(z / (v * nv)), z\n\n    def _pbch(self, G, seq):\n   \
+      \     re = pbch_re(self.pci)\n        ts = np.array([r[0] for r in re])\n  \
+      \      js = np.array([r[1] for r in re])\n        Hs = np.stack([self.H[p][ts,\
+      \ js] for p in range(4)])\n        nv = self.nvar[0]\n        self.pbch_buf\
+      \ = (self.pbch_buf + [(seq, (G[ts, js], Hs, nv))])[-8:]\n        last = self.pbch_buf[-1][0]\n\
+      \        if self.mib is not None and (last + self.o + 1) % 4:\n            return\n\
+      \        hyps = [(p, o) for p in (1, 2, 4) for o in range(4)] if self.mib is\
+      \ None else [(self.ports, self.o)]\n        rows, meta = [], []\n        for\
+      \ p, o in hyps:\n            acc = np.zeros(1920)\n            n = 0\n     \
+      \       for s, e in self.pbch_buf:\n                if (s + o) // 4 != (last\
+      \ + o) // 4:\n                    continue\n                b = (s + o) % 4\n\
+      \                c = 1.0 - 2.0 * gold(self.pci, 1920)[480 * b:480 * b + 480]\n\
+      \                acc[480 * b:480 * b + 480] += self._pbch_llr(e, p)[0] * c\n\
+      \                n += 1\n            if n:\n                rows.append(rm_conv_rx(acc[None,\
+      \ :], 40)[0])\n                meta.append((p, o, n))\n        if not rows:\n\
+      \            return\n        bits = viterbi_tb(np.array(rows))\n        rem\
+      \ = crc_remainder(bits[:, :24], CRC16, 16)\n        found = None\n        for\
+      \ h, (p, o, n) in enumerate(meta):\n            if np.all((rem[h] ^ CRC_MASK[p])\
+      \ == bits[h, 24:]):\n                found = (p, o, n, bits[h, :24])\n     \
+      \           break\n        if found is None:\n            if self.mib is not\
+      \ None:\n                self.mib_fail += 1\n                if self.mib_fail\
+      \ > 4:\n                    self.log('[pbch] MIB lost, searching again')\n \
+      \                   self.mib = None\n            return\n        p, o, n, b\
+      \ = found\n        self.mib_fail = 0\n        m = parse_mib(b)\n        first\
+      \ = self.mib is None\n        self.ports, self.o, self.mib = p, o, m\n     \
+      \   sfn = (m['sfn8'] << 2) | ((last + o) % 4)\n        self.sfn_off = (sfn -\
+      \ last) % 1024\n        _, disp = self._pbch_llr(self.pbch_buf[-1][1], p)\n\
+      \        self.const('pbch', disp)\n        if self.mib_bits is None or tuple(b[:6])\
+      \ + tuple(b[14:]) != tuple(self.mib_bits[:6]) + tuple(self.mib_bits[14:]):\n\
+      \            self.mib_bits = b\n            self._on_mib(sfn, n)\n\n    def\
+      \ _on_mib(self, sfn, n):\n        m = self.mib\n        self.k0 = 6 * m['n_rb']\
+      \ - 36\n        self.prb_of = (self.k0 + np.arange(NSC)) // 12\n        self.prbs\
+      \ = sorted(set(self.prb_of))\n        self.crsm = crs_mask(self.pci, self.ports)\n\
+      \        self._re_cache = {}\n        regs = pcfich_regs(self.pci, m['n_rb'])\n\
+      \        self.pcfich_vis = [(i, k - self.k0) for i, k in enumerate(regs) if\
+      \ 0 <= k - self.k0 <= NSC - 6]\n        bw = {6: 1.4, 15: 3, 25: 5, 50: 10,\
+      \ 75: 15, 100: 20}[m['n_rb']]\n        txt = ['MIB  (decoded from %d frame%s,\
+      \ CRC mask -> %d antenna port%s)' % (n, '' if n == 1 else 's', self.ports,\n\
+      \                                                                          \
+      \     '' if self.ports == 1 else 's'),\n               '  dl-Bandwidth = n%d\
+      \  ->  %g MHz carrier, %d resource blocks (this receiver sees the middle 6)'\
+      \ % (\n                   m['n_rb'], bw, m['n_rb']),\n               '  phich-Config\
+      \ = %s duration, Ng = %s' % (m['phich_dur'], m['phich_res']),\n            \
+      \   '  systemFrameNumber = %d   (8 bits in the MIB = %d, 2 bits from the 40\
+      \ ms PBCH cycle)' % (sfn, m['sfn8']),\n               '  schedulingInfoSIB1-BR\
+      \ = %d  ->  %s' % (m['sib1_br'], 'LTE-M (eMTC) supported on this cell'\n   \
+      \                                                    if m['sib1_br'] else 'no\
+      \ LTE-M (eMTC) on this cell'),\n               '  PCFICH: %d of its 4 REGs fall\
+      \ in the centre%s' % (\n                   len(self.pcfich_vis), ' -> CFI decodable'\
+      \ if self.pcfich_vis else ' -> control region assumed 3 symbols')]\n       \
+      \ a = mib_asn(self.mib_bits)\n        if a:\n            txt.append('  ASN.1:\
+      \ ' + ' '.join(a.split()))\n        self.msg('\\n'.join(txt))\n        self.log('[pbch]\
+      \ ' + ' | '.join(t.strip() for t in txt))\n\n    # ------------------------------------------------------------\
+      \ PCFICH\n    def _cfi(self, G, sf):\n        if not self.pcfich_vis:\n    \
+      \        return None\n        ns = 2 * sf\n        c = gold((ns // 2 + 1) *\
+      \ (2 * self.pci + 1) * 512 + self.pci, 32)\n        score = np.zeros(3)\n  \
+      \      t = sf * 14\n        for i, j0 in self.pcfich_vis:\n            cols\
+      \ = [j for j in range(j0, j0 + 6) if (j - self.pci % 6) % 3 != 0]\n        \
+      \    y = G[t, cols]\n            Hs = np.stack([self.H[p][t, cols] for p in\
+      \ range(4)])\n            if self.ports == 1:\n                z = y / Hs[0]\n\
+      \            else:\n                z, _ = txd_eq(y, Hs, self.ports)\n     \
+      \       llr = qpsk_llr(z) * (1 - 2.0 * c[8 * i:8 * i + 8])\n            for\
+      \ q in range(3):\n                score[q] += np.sum(llr * (1 - 2.0 * CFI_CW[q][8\
+      \ * i:8 * i + 8]))\n        q = int(np.argmax(score))\n        srt = np.sort(score)\n\
+      \        if srt[-1] - srt[-2] < 0.3 * abs(srt[-1]) or srt[-1] <= 0:\n      \
+      \      return None\n        return q + 1\n\n    # ------------------------------------------------------------\
+      \ PDSCH classifier\n    def _re_sets(self, sf, l0):\n        \"\"\"[(prb slot\
+      \ index, tt, jj)] PDSCH REs of each centre PRB in subframe sf (cached).\"\"\"\
+      \n        key = (sf, l0)\n        c = self._re_cache.get(key)\n        if c\
+      \ is None:\n            ts = [sf * 14 + l for l in range(l0, 14)]\n        \
+      \    if sf in (0, 5):\n                ts = [t for t in ts if t % 14 not in\
+      \ (5, 6)]\n            if sf == 0:\n                ts = [t for t in ts if t\
+      \ % 14 not in (7, 8, 9, 10)]\n            c = []\n            for pi, prb in\
+      \ enumerate(self.prbs):\n                cols = np.where(self.prb_of == prb)[0]\n\
+      \                idx = [(t, j) for t in ts for j in cols if not self.crsm[t,\
+      \ j]]\n                if len(idx) >= 24:\n                    tt = np.array([a\
+      \ for a, _ in idx])\n                    jj = np.array([b for _, b in idx])\n\
+      \                    txd_ok = all(np.sum(tt == t) % (2 if self.ports == 2 else\
+      \ 4) == 0 for t in np.unique(tt))\n                    c.append((pi, tt, jj,\
+      \ txd_ok))\n            self._re_cache[key] = c\n        return c\n\n    def\
+      \ _pdsch(self, G, nf):\n        P = self.ports\n        Hall = np.stack([self.H[p]\
+      \ for p in range(max(P, 1))] + [self.H[0]] * (4 - max(P, 1)))\n        modmap\
+      \ = np.zeros((10, 7))\n        items = []                                  \
+      \ # (sf, pi, [(name, z)])\n        cb = None if P == 1 else (CB2 if P == 2 else\
+      \ CB4)\n        for sf in range(10):\n            cfi = self._cfi(G, sf)\n \
+      \           if cfi is not None:\n                self.st['cfi'][cfi] = self.st['cfi'].get(cfi,\
+      \ 0) + 1\n            l0 = cfi if cfi is not None else (3 if self.mib['n_rb']\
+      \ > 10 else 4)\n            for pi, tt, jj, txd_ok in self._re_sets(sf, l0):\n\
+      \                y = G[tt, jj]\n                H = Hall[:, tt, jj]\n      \
+      \          self.st['pairs'] += 1\n                pwr = np.mean(np.abs(y) **\
+      \ 2) / (np.mean(np.abs(H[0]) ** 2) + 1e-12)\n                if pwr < 0.12:\n\
+      \                    continue\n                self.st['data'] += 1\n      \
+      \          c = []\n                if P == 1:\n                    c.append(('single\
+      \ port', y / H[0]))\n                else:\n                    if txd_ok:\n\
+      \                        c.append(('transmit diversity', txd_eq(y, H, P)[0]))\n\
+      \                    he = cb @ H[:P]                      # (n_pmi, n_re)\n\
+      \                    for i in range(len(cb)):\n                        c.append(('precoded\
+      \ rank 1, PMI %d' % i, y / (he[i] + 1e-12)))\n                c.append(('blind\
+      \ rank 1', blind_rank1(y, H[0])))\n                items.append((sf, pi, c,\
+      \ pwr))\n        if items:\n            # every hypothesis of every PRB pair\
+      \ as one padded matrix\n            rows = [(n, i, name, z) for n, (_, _, c,\
+      \ _) in enumerate(items) for i, (name, z) in enumerate(c)]\n            Lm =\
+      \ max(len(r[3]) for r in rows)\n            Z = np.zeros((len(rows), Lm), np.complex64)\n\
+      \            W = np.zeros((len(rows), Lm), bool)\n            for r, (_, _,\
+      \ _, z) in enumerate(rows):\n                Z[r, :len(z)] = z\n           \
+      \     W[r, :len(z)] = True\n            score = np.full(len(rows), np.inf) \
+      \         # best fit to any QAM order, relative to its grid\n            for\
+      \ M in QAM_M:\n                score = np.minimum(score, qam_fit_rows(Z, W,\
+      \ M, 0)[1] / QAM_FLOOR[M])\n            owner = np.array([r[0] for r in rows])\n\
+      \            sel = []\n            for n in range(len(items)):\n           \
+      \     rr = np.where(owner == n)[0]\n                sel += list(rr[np.argsort(score[rr])[:2]])\n\
+      \            sel = np.array(sel)\n            Zs, Ws = Z[sel], W[sel]\n    \
+      \        acc = np.full(len(sel), -1)\n            zout = Zs.copy()\n       \
+      \     evms = np.zeros(len(sel))\n            ratio_any = np.full(len(sel), np.inf)\n\
+      \            for mi, M in enumerate(QAM_M):\n                todo = acc < 0\n\
+      \                if not np.any(todo):\n                    break\n         \
+      \       zf, e = qam_fit_rows(Zs[todo], Ws[todo], M, 2)\n                r =\
+      \ e / QAM_FLOOR[M]\n                ix = np.where(todo)[0]\n               \
+      \ ok = r < ACCEPT[M]\n                acc[ix[ok]] = mi\n                zout[ix]\
+      \ = zf\n                evms[ix] = e\n                ratio_any[ix] = np.minimum(ratio_any[ix],\
+      \ r)\n            for n, (sf, pi, c, pwr) in enumerate(items):\n           \
+      \     k = np.where(owner[sel] == n)[0]\n                good = [q for q in k\
+      \ if acc[q] >= 0]\n                q = min(good, key=lambda q: (acc[q], evms[q]\
+      \ / QAM_FLOOR[QAM_M[acc[q]]])) if good else k[0]\n                M = QAM_M[acc[q]]\
+      \ if acc[q] >= 0 else None\n                z = zout[q][Ws[q]]\n           \
+      \     self.st['cls'][M] = self.st['cls'].get(M, 0) + 1\n                modmap[sf,\
+      \ pi] = CLASS_ID[M]\n                if M is not None:\n                   \
+      \ self.st['evm'][M].append(evms[q])\n                    self.st['pwr'].setdefault(M,\
+      \ []).append(pwr)\n                    name = rows[sel[q]][2]\n            \
+      \        self.st['scheme'][name] = self.st['scheme'].get(name, 0) + 1\n    \
+      \            self.zbuf[M].append(z)\n        self.vec('modmap', modmap.ravel())\n\
+      \        for M in (4, 16, 64, 256, None):\n            if self.zbuf[M] and sum(len(z)\
+      \ for z in self.zbuf[M]) >= (300 if M is None else 400):\n                self.const({4:\
+      \ 'qpsk', 16: 'qam16', 64: 'qam64', 256: 'qam256', None: 'other'}[M],\n    \
+      \                       np.concatenate(self.zbuf[M])[-1500:])\n            \
+      \    self.zbuf[M] = []\n\n    # ------------------------------------------------------------\
+      \ control region display\n    def _control(self, G):\n        if self.ports\
+      \ is None:\n            return\n        zs = []\n        for sf in range(10):\n\
+      \            t = sf * 14\n            for l in range(2):\n                cols\
+      \ = np.array([j for j in range(NSC) if not self.crsm[t + l, j]])\n         \
+      \       if self.ports == 1:\n                    z = G[t + l, cols] / self.H[0][t\
+      \ + l, cols]\n                else:\n                    n = len(cols) - len(cols)\
+      \ % 4\n                    cols = cols[:n]\n                    z, _ = txd_eq(G[t\
+      \ + l, cols], np.stack([self.H[p][t + l, cols] for p in range(4)]), self.ports)\n\
+      \                zs.append(z)\n        z = np.concatenate(zs)\n        z = z[np.abs(z)\
+      \ > 0.4]                          # REs actually carrying PDCCH/PHICH/PCFICH\
+      \ (empty ones ~ noise)\n        if len(z):\n            self.const('control',\
+      \ z / np.sqrt(np.mean(np.abs(z) ** 2)) * 1.0)\n\n    # ------------------------------------------------------------\
+      \ main entry\n    def feed_frame(self, G73, seq):\n        ep = seq // 1000000\n\
+      \        if ep != getattr(self, 'epoch', ep):\n            self.log('[decoder]\
+      \ sync re-acquired: restarting cell search')\n            self.reset()\n   \
+      \     self.epoch = ep\n        G = np.delete(np.asarray(G73), 36, axis=1)\n\
+      \        prev, self.prev = self.prev, G\n        if self.pci is None:\n    \
+      \        self._cell_search(G)\n            if self.pci is None or self.shift\
+      \ == 0:\n                return\n            return\n        if self.shift ==\
+      \ 1 and self.req is not None:\n            if not getattr(self, 'asked', False):\n\
+      \                self.req('half')\n                self.asked = True\n     \
+      \       if seq % 1000000 < 500000:\n                return                 \
+      \                 # old grid: wait for the re-timed frames\n            self.shift\
+      \ = 0\n        if self.shift == 1:                             # no feedback\
+      \ path: stitch two frames\n            if prev is None:\n                return\n\
+      \            G = np.concatenate((prev[70:], G[:70]))\n            seq -= 1\n\
+      \        self.frames += 1\n        if self.mib is not None:\n            pb\
+      \ = (seq + self.o + 1) % 4 == 0\n            cl = pb and ((seq + self.o + 1)\
+      \ // 4) % (self.CLASSIFY_EVERY // 4) == 0\n            if not (pb or cl):\n\
+      \                return\n        nports = 4 if self.mib is None else self.ports\n\
+      \        self.H, self.nvar, self.pw = {}, {}, {}\n        for p in range(4):\n\
+      \            if p < nports:\n                self.H[p], self.nvar[p], self.pw[p]\
+      \ = chest(G, self.pci, p)\n            else:\n                self.H[p], self.nvar[p],\
+      \ self.pw[p] = self.H[0], self.nvar[0], self.pw[0]\n        if self.mib is not\
+      \ None or nports == 4:\n            cpe_correct(G, self.H, self.pci, nports\
+      \ if self.mib is not None else 2)\n        if self.mib is None:\n          \
+      \  self._pbch(G, seq)\n            return\n        if pb:\n            self.pbch_buf\
+      \ = []\n            self._pbch(G, seq)\n            if self.mib is None:\n \
+      \               return\n        if not hasattr(self, 'zbuf'):\n            self.zbuf\
+      \ = {k: [] for k in (4, 16, 64, 256, None)}\n        nf = (seq + self.sfn_off)\
+      \ % 1024\n        if cl:\n            self._pdsch(G, nf)\n            if ((seq\
+      \ + self.o + 1) // 4) % 4 == 0:\n                self._control(G)\n        if\
+      \ cl:\n            self.ncl = getattr(self, 'ncl', 0) + 1\n            if self.ncl\
+      \ % self.REPORT == 0:\n                self._report()\n                self.st_reset()\n\
+      \n    def _report(self):\n        s = self.st\n        nd = max(s['data'], 1)\n\
+      \        parts = []\n        for M in (4, 16, 64, 256):\n            n = s['cls'][M]\n\
+      \            if n:\n                mer = -10 * np.log10(np.mean(s['evm'][M])\
+      \ + 1e-12)\n                parts.append('%s %d%% (MER %.1f dB, data vs port-0\
+      \ CRS %+.1f dB)' % (\n                    QAM_NAME[M], 100 * n / nd, mer, 10\
+      \ * np.log10(np.median(s['pwr'][M]))))\n        parts.append('unresolved %d%%'\
+      \ % (100 * s['cls'][None] / nd))\n        sch = sorted(s['scheme'].items(),\
+      \ key=lambda x: -x[1])[:4]\n        cfi = ' '.join('%d:%d' % kv for kv in sorted(s['cfi'].items()))\
+      \ or 'n/a'\n        self.log('[pdsch] last 5 s, centre %d PRB pairs/frame: %d%%\
+      \ carried data | %s | schemes: %s | CFI counts %s'\n                 % (len(self.prbs),\
+      \ 100 * s['data'] / max(s['pairs'], 1), ', '.join(parts),\n                \
+      \    ', '.join('%s %d' % kv for kv in sch) or 'n/a', cfi))\n"
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [8, 120]
+    rotation: 0
+    state: enabled
+- name: m2str
+  id: pdu_pdu_to_tagged_stream
+  parameters:
+    affinity: ''
+    alias: ''
+    comment: modulation-map PDUs (70 values per frame) -> float stream
+    maxoutbuf: '0'
+    minoutbuf: '0'
+    tag: packet_len
+    type: float
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [2300, 700]
     rotation: 0
     state: enabled
 - name: mdbg
   id: blocks_message_debug
   parameters:
-    comment: decoded text
     affinity: ''
     alias: ''
-    maxoutbuf: '0'
-    minoutbuf: '0'
+    comment: decoded text
     en_uvec: 'True'
     log_level: info
   states:
     bus_sink: false
     bus_source: false
     bus_structure: null
-    coordinate:
-    - 2280
-    - 380
-    rotation: 0
-    state: enabled
-- name: spec
-  id: qtgui_freq_sink_x
-  parameters:
-    comment: ''
-    type: complex
-    name: '"LTE carrier centre (1.92 MS/s)"'
-    fftsize: '2048'
-    freqhalf: 'True'
-    wintype: window.WIN_BLACKMAN_hARRIS
-    norm_window: 'False'
-    fc: f_lte
-    bw: samp_rate
-    grid: 'True'
-    autoscale: 'False'
-    average: '0.1'
-    ymin: '-110'
-    ymax: '0'
-    label: Relative Gain
-    units: dB
-    nconnections: '1'
-    update_time: '0.10'
-    showports: 'False'
-    gui_hint: 1,0,1,2
-    tr_mode: qtgui.TRIG_MODE_FREE
-    tr_level: '0.0'
-    tr_chan: '0'
-    tr_tag: '""'
-    ctrlpanel: 'False'
-    legend: 'False'
-    axislabels: 'True'
-    label1: ''
-    width1: '1'
-    color1: '"blue"'
-    alpha1: '1.0'
-    affinity: ''
-    alias: ''
-  states:
-    bus_sink: false
-    bus_source: false
-    bus_structure: null
-    coordinate:
-    - 1000
-    - 560
+    coordinate: [2280, 380]
     rotation: 0
     state: enabled
 - name: mras
   id: qtgui_time_raster_sink_x
   parameters:
+    affinity: ''
+    alias: ''
+    alpha1: '1.0'
+    alpha10: '1.0'
+    alpha2: '1.0'
+    alpha3: '1.0'
+    alpha4: '1.0'
+    alpha5: '1.0'
+    alpha6: '1.0'
+    alpha7: '1.0'
+    alpha8: '1.0'
+    alpha9: '1.0'
+    axislabels: 'True'
+    color1: '0'
+    color10: '0'
+    color2: '0'
+    color3: '0'
+    color4: '0'
+    color5: '0'
+    color6: '0'
+    color7: '0'
+    color8: '0'
+    color9: '0'
     comment: ''
-    type: float
-    name: '"Centre PRBs per subframe: 0 empty  1 QPSK  2 16QAM  3 64QAM  4 256QAM  5 other (70 cols = 10 subframes x 7 PRBs)"'
-    samp_rate: '1000'
-    nrows: '200'
+    grid: 'False'
+    gui_hint: 1,2,1,2
+    label1: ''
+    label10: ''
+    label2: ''
+    label3: ''
+    label4: ''
+    label5: ''
+    label6: ''
+    label7: ''
+    label8: ''
+    label9: ''
+    mult: '[]'
+    name: '"Centre PRBs per subframe: 0 empty  1 QPSK  2 16QAM  3 64QAM  4 256QAM  5
+      other (70 cols = 10 subframes x 7 PRBs)"'
     ncols: '70'
+    nconnections: '1'
+    nrows: '200'
+    offset: '[]'
+    samp_rate: '1000'
+    type: float
+    update_time: '0.10'
+    x_end_value: '10.0'
     x_label: '"subframe"'
     x_start_value: '0.0'
-    x_end_value: '10.0'
+    y_end_value: '200.0'
     y_label: '"rows (80 ms apart)"'
     y_start_value: '0.0'
-    y_end_value: '200.0'
-    grid: 'False'
-    zmin: '0'
     zmax: '5'
-    mult: '[]'
-    offset: '[]'
-    nconnections: '1'
-    update_time: '0.10'
-    gui_hint: 1,2,1,2
-    axislabels: 'True'
-    label1: ''
-    color1: '4'
-    alpha1: '1.0'
-    affinity: ''
-    alias: ''
+    zmin: '0'
   states:
     bus_sink: false
     bus_source: false
     bus_structure: null
-    coordinate:
-    - 2500
-    - 640
+    coordinate: [2500, 640]
     rotation: 0
     state: enabled
-- name: gdec
-  id: blocks_keep_m_in_n
+- name: ofdm_fft
+  id: fft_vxx
   parameters:
-    comment: 'display only: 2 frames out of every 20 (keeps the GUI from eating the CPU)'
     affinity: ''
     alias: ''
+    comment: ''
+    fft_size: '128'
+    forward: 'True'
     maxoutbuf: '0'
     minoutbuf: '0'
+    nthreads: '1'
+    shift: 'True'
     type: complex
-    m: 280 * 73
-    n: 2800 * 73
-    offset: '0'
+    window: window.rectangular(128)
   states:
     bus_sink: false
     bus_source: false
     bus_structure: null
-    coordinate:
-    - 1820
-    - 600
+    coordinate: [1240, 396]
     rotation: 0
     state: enabled
-- name: gmag
-  id: blocks_complex_to_mag_squared
+- name: rec
+  id: blocks_file_sink
   parameters:
-    comment: ''
     affinity: ''
     alias: ''
-    maxoutbuf: '0'
-    minoutbuf: '0'
+    append: 'False'
+    comment: 'RECORDER (disabled): raw 2.4 MS/s I/Q (19 MB/s) for offline analysis'
+    file: '"lte_2400k.cf32"'
+    type: complex
+    unbuffered: 'False'
     vlen: '1'
   states:
     bus_sink: false
     bus_source: false
     bus_structure: null
-    coordinate:
-    - 1820
-    - 520
+    coordinate: [400, 560]
     rotation: 0
-    state: enabled
-- name: gdb
-  id: blocks_nlog10_ff
+    state: disabled
+- name: rs
+  id: rational_resampler_xxx
   parameters:
-    comment: ''
     affinity: ''
     alias: ''
+    comment: 2.4 -> 1.92 MS/s
+    decim: '5'
+    fbw: '0'
+    interp: '4'
     maxoutbuf: '0'
     minoutbuf: '0'
-    n: '10'
-    k: '0'
+    taps: '[]'
+    type: ccc
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [600, 412]
+    rotation: 0
+    state: enabled
+- name: rtl
+  id: soapy_rtlsdr_source
+  parameters:
+    affinity: ''
+    agc: 'False'
+    alias: ''
+    bias: 'False'
+    bufflen: '16384'
+    center_freq: f_lte
+    comment: ''
+    dev_args: '""'
+    freq_correction: ppm
+    gain: gain
+    maxoutbuf: '0'
+    minoutbuf: '0'
+    samp_rate: rtl_rate
+    type: fc32
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [48, 448.0]
+    rotation: 0
+    state: enabled
+- name: s2v
+  id: blocks_stream_to_vector
+  parameters:
+    affinity: ''
+    alias: ''
+    comment: 16384 symbols (~1.2 s) of slack for the decoder
+    maxoutbuf: '0'
+    minoutbuf: '16384'
+    num_items: '73'
+    type: complex
     vlen: '1'
   states:
     bus_sink: false
     bus_source: false
     bus_structure: null
-    coordinate:
-    - 2000
-    - 520
+    coordinate: [1820, 412]
     rotation: 0
     state: enabled
-- name: gras
-  id: qtgui_time_raster_sink_x
+- name: spec
+  id: qtgui_freq_sink_x
   parameters:
-    comment: ''
-    type: float
-    name: '"Resource grid: 73 bins x 280 symbols (2 frames every 0.2 s)"'
-    samp_rate: 73 * 1400
-    nrows: '280'
-    ncols: '73'
-    x_label: '"sub-carrier"'
-    x_start_value: '-36.0'
-    x_end_value: '37.0'
-    y_label: '"OFDM symbol"'
-    y_start_value: '0.0'
-    y_end_value: '280.0'
-    grid: 'False'
-    zmin: '10'
-    zmax: '45'
-    mult: '[]'
-    offset: '[]'
-    nconnections: '1'
-    update_time: '0.10'
-    gui_hint: 2,0,1,1
-    axislabels: 'True'
-    label1: ''
-    color1: '2'
-    alpha1: '1.0'
     affinity: ''
     alias: ''
-  states:
-    bus_sink: false
-    bus_source: false
-    bus_structure: null
-    coordinate:
-    - 2180
-    - 500
-    rotation: 0
-    state: enabled
-- name: cbch
-  id: qtgui_const_sink_x
-  parameters:
-    comment: ''
-    type: msg_complex
-    name: '"PBCH (MIB): QPSK"'
-    size: '1500'
-    grid: 'True'
+    alpha1: '1.0'
+    alpha10: '1.0'
+    alpha2: '1.0'
+    alpha3: '1.0'
+    alpha4: '1.0'
+    alpha5: '1.0'
+    alpha6: '1.0'
+    alpha7: '1.0'
+    alpha8: '1.0'
+    alpha9: '1.0'
     autoscale: 'False'
-    ymin: '-1.6'
-    ymax: '1.6'
-    xmin: '-1.6'
-    xmax: '1.6'
-    nconnections: '1'
-    update_time: '0.10'
-    gui_hint: 2,1,1,1
-    tr_mode: qtgui.TRIG_MODE_FREE
-    tr_slope: qtgui.TRIG_SLOPE_POS
-    tr_level: '0.0'
-    tr_chan: '0'
-    tr_tag: '""'
-    legend: 'False'
+    average: '0.1'
     axislabels: 'True'
-    label1: ''
-    width1: '1'
+    bw: samp_rate
     color1: '"blue"'
-    style1: '0'
-    marker1: '0'
-    alpha1: '1.0'
-    affinity: ''
-    alias: ''
-  states:
-    bus_sink: false
-    bus_source: false
-    bus_structure: null
-    coordinate:
-    - 2300
-    - 200
-    rotation: 0
-    state: enabled
-- name: cctl
-  id: qtgui_const_sink_x
-  parameters:
+    color10: '"dark blue"'
+    color2: '"red"'
+    color3: '"green"'
+    color4: '"black"'
+    color5: '"cyan"'
+    color6: '"magenta"'
+    color7: '"yellow"'
+    color8: '"dark red"'
+    color9: '"dark green"'
     comment: ''
-    type: msg_complex
-    name: '"Control region (PDCCH/PHICH/PCFICH)"'
-    size: '1500'
+    ctrlpanel: 'False'
+    fc: f_lte
+    fftsize: '2048'
+    freqhalf: 'True'
     grid: 'True'
-    autoscale: 'False'
-    ymin: '-1.6'
-    ymax: '1.6'
-    xmin: '-1.6'
-    xmax: '1.6'
-    nconnections: '1'
-    update_time: '0.10'
-    gui_hint: 2,2,1,1
-    tr_mode: qtgui.TRIG_MODE_FREE
-    tr_slope: qtgui.TRIG_SLOPE_POS
-    tr_level: '0.0'
-    tr_chan: '0'
-    tr_tag: '""'
-    legend: 'False'
-    axislabels: 'True'
+    gui_hint: 1,0,1,2
+    label: Relative Gain
     label1: ''
-    width1: '1'
-    color1: '"blue"'
-    style1: '0'
-    marker1: '0'
-    alpha1: '1.0'
-    affinity: ''
-    alias: ''
-  states:
-    bus_sink: false
-    bus_source: false
-    bus_structure: null
-    coordinate:
-    - 2500
-    - 200
-    rotation: 0
-    state: enabled
-- name: cq4
-  id: qtgui_const_sink_x
-  parameters:
-    comment: ''
-    type: msg_complex
-    name: '"PDSCH: QPSK"'
-    size: '1500'
-    grid: 'True'
-    autoscale: 'False'
-    ymin: '-1.6'
-    ymax: '1.6'
-    xmin: '-1.6'
-    xmax: '1.6'
-    nconnections: '1'
-    update_time: '0.10'
-    gui_hint: 2,3,1,1
-    tr_mode: qtgui.TRIG_MODE_FREE
-    tr_slope: qtgui.TRIG_SLOPE_POS
-    tr_level: '0.0'
-    tr_chan: '0'
-    tr_tag: '""'
+    label10: ''''''
+    label2: ''''''
+    label3: ''''''
+    label4: ''''''
+    label5: ''''''
+    label6: ''''''
+    label7: ''''''
+    label8: ''''''
+    label9: ''''''
     legend: 'False'
-    axislabels: 'True'
-    label1: ''
-    width1: '1'
-    color1: '"blue"'
-    style1: '0'
-    marker1: '0'
-    alpha1: '1.0'
-    affinity: ''
-    alias: ''
-  states:
-    bus_sink: false
-    bus_source: false
-    bus_structure: null
-    coordinate:
-    - 2700
-    - 200
-    rotation: 0
-    state: enabled
-- name: coth
-  id: qtgui_const_sink_x
-  parameters:
-    comment: ''
-    type: msg_complex
-    name: '"PDSCH: unresolved (rank 2 / other)"'
-    size: '1500'
-    grid: 'True'
-    autoscale: 'False'
-    ymin: '-1.6'
-    ymax: '1.6'
-    xmin: '-1.6'
-    xmax: '1.6'
-    nconnections: '1'
-    update_time: '0.10'
-    gui_hint: 3,0,1,1
-    tr_mode: qtgui.TRIG_MODE_FREE
-    tr_slope: qtgui.TRIG_SLOPE_POS
-    tr_level: '0.0'
-    tr_chan: '0'
-    tr_tag: '""'
-    legend: 'False'
-    axislabels: 'True'
-    label1: ''
-    width1: '1'
-    color1: '"blue"'
-    style1: '0'
-    marker1: '0'
-    alpha1: '1.0'
-    affinity: ''
-    alias: ''
-  states:
-    bus_sink: false
-    bus_source: false
-    bus_structure: null
-    coordinate:
-    - 2900
-    - 200
-    rotation: 0
-    state: enabled
-- name: cq16
-  id: qtgui_const_sink_x
-  parameters:
-    comment: ''
-    type: msg_complex
-    name: '"PDSCH: 16QAM"'
-    size: '1500'
-    grid: 'True'
-    autoscale: 'False'
-    ymin: '-1.6'
-    ymax: '1.6'
-    xmin: '-1.6'
-    xmax: '1.6'
-    nconnections: '1'
-    update_time: '0.10'
-    gui_hint: 3,1,1,1
-    tr_mode: qtgui.TRIG_MODE_FREE
-    tr_slope: qtgui.TRIG_SLOPE_POS
-    tr_level: '0.0'
-    tr_chan: '0'
-    tr_tag: '""'
-    legend: 'False'
-    axislabels: 'True'
-    label1: ''
-    width1: '1'
-    color1: '"blue"'
-    style1: '0'
-    marker1: '0'
-    alpha1: '1.0'
-    affinity: ''
-    alias: ''
-  states:
-    bus_sink: false
-    bus_source: false
-    bus_structure: null
-    coordinate:
-    - 2300
-    - 320
-    rotation: 0
-    state: enabled
-- name: cq64
-  id: qtgui_const_sink_x
-  parameters:
-    comment: ''
-    type: msg_complex
-    name: '"PDSCH: 64QAM"'
-    size: '1500'
-    grid: 'True'
-    autoscale: 'False'
-    ymin: '-1.6'
-    ymax: '1.6'
-    xmin: '-1.6'
-    xmax: '1.6'
-    nconnections: '1'
-    update_time: '0.10'
-    gui_hint: 3,2,1,1
-    tr_mode: qtgui.TRIG_MODE_FREE
-    tr_slope: qtgui.TRIG_SLOPE_POS
-    tr_level: '0.0'
-    tr_chan: '0'
-    tr_tag: '""'
-    legend: 'False'
-    axislabels: 'True'
-    label1: ''
-    width1: '1'
-    color1: '"blue"'
-    style1: '0'
-    marker1: '0'
-    alpha1: '1.0'
-    affinity: ''
-    alias: ''
-  states:
-    bus_sink: false
-    bus_source: false
-    bus_structure: null
-    coordinate:
-    - 2500
-    - 320
-    rotation: 0
-    state: enabled
-- name: cq256
-  id: qtgui_const_sink_x
-  parameters:
-    comment: ''
-    type: msg_complex
-    name: '"PDSCH: 256QAM"'
-    size: '1500'
-    grid: 'True'
-    autoscale: 'False'
-    ymin: '-1.6'
-    ymax: '1.6'
-    xmin: '-1.6'
-    xmax: '1.6'
-    nconnections: '1'
-    update_time: '0.10'
-    gui_hint: 3,3,1,1
-    tr_mode: qtgui.TRIG_MODE_FREE
-    tr_slope: qtgui.TRIG_SLOPE_POS
-    tr_level: '0.0'
-    tr_chan: '0'
-    tr_tag: '""'
-    legend: 'False'
-    axislabels: 'True'
-    label1: ''
-    width1: '1'
-    color1: '"blue"'
-    style1: '0'
-    marker1: '0'
-    alpha1: '1.0'
-    affinity: ''
-    alias: ''
-  states:
-    bus_sink: false
-    bus_source: false
-    bus_structure: null
-    coordinate:
-    - 2700
-    - 320
-    rotation: 0
-    state: enabled
-- name: m2str
-  id: pdu_pdu_to_tagged_stream
-  parameters:
-    comment: modulation-map PDUs (70 values per frame) -> float stream
-    affinity: ''
-    alias: ''
     maxoutbuf: '0'
     minoutbuf: '0'
-    type: float
-    tag: packet_len
+    name: '"LTE carrier centre (1.92 MS/s)"'
+    nconnections: '1'
+    norm_window: 'False'
+    showports: 'False'
+    tr_chan: '0'
+    tr_level: '0.0'
+    tr_mode: qtgui.TRIG_MODE_FREE
+    tr_tag: '""'
+    type: complex
+    units: dB
+    update_time: '0.10'
+    width1: '1'
+    width10: '1'
+    width2: '1'
+    width3: '1'
+    width4: '1'
+    width5: '1'
+    width6: '1'
+    width7: '1'
+    width8: '1'
+    width9: '1'
+    wintype: window.WIN_BLACKMAN_hARRIS
+    ymax: '0'
+    ymin: '-110'
   states:
     bus_sink: false
     bus_source: false
     bus_structure: null
-    coordinate:
-    - 2300
-    - 700
+    coordinate: [1000, 560]
     rotation: 0
     state: enabled
+- name: sync
+  id: epy_block
+  parameters:
+    _source_code: "\"\"\"\nLTE front end -- Embedded Python Block (GNU Radio 3.10)\n\
+      \nInput : complex @ 1.92 MS/s, LTE carrier centre at 0 Hz (stock Xlating filter\
+      \ + Rational Resampler).\nMessage input 'ctrl': 'half' from the decoder moves\
+      \ the frame grid by 5 ms (the SSS tells the decoder\n        whether the PSS\
+      \ we locked on was subframe 0 or 5).\nOutput: complex vectors of 128 = one OFDM\
+      \ symbol with its cyclic prefix removed and the\n        carrier-frequency offset\
+      \ corrected; 140 vectors per 10 ms radio frame. The first\n        vector of\
+      \ every frame carries the tag 'frame' (value = frame counter).\n\nWhy an EPB:\
+      \ PSS acquisition (3 Zadoff-Chu roots x +-10 kHz CFO grid), per-frame PSS timing\n\
+      and cyclic-prefix CFO tracking (RTL clock drift), and stripping the alternating\
+      \ 10/9-sample cyclic prefix on\na frame grid have no stock equivalents (Keep\
+      \ M in N needs a constant period, and no stock\nblock re-times on a correlation\
+      \ peak). The FFT and sub-carrier selection that follow are\nstock blocks. All\
+      \ maths lives in the Python Module `lte` (passed in as `lib`).\n\"\"\"\nimport\
+      \ numpy as np\nimport pmt\nfrom gnuradio import gr\n\n\nclass blk(gr.basic_block):\n\
+      \    def __init__(self, lib=None, verbose=True):\n        gr.basic_block.__init__(self,\
+      \ name='LTE Sync (PSS, CFO, CP removal)',\n                                in_sig=[np.complex64],\
+      \ out_sig=[(np.complex64, 128)])\n        self.lib = lib\n        self.verbose\
+      \ = verbose\n        self.set_tag_propagation_policy(gr.TPP_DONT)\n        self.sync\
+      \ = lib.Sync(log=self._log) if lib is not None else None\n        self.pending\
+      \ = []          # [(frame (140, 128), info)]\n        self.message_port_register_in(pmt.intern('ctrl'))\n\
+      \        self.set_msg_handler(pmt.intern('ctrl'), self._ctrl)\n        self.pos\
+      \ = 0               # vectors of pending[0] already written\n\n    def _log(self,\
+      \ s):\n        if self.verbose:\n            print(s, flush=True)\n\n    def\
+      \ _ctrl(self, msg):\n        # from the decoder: 'half' = the PSS we locked\
+      \ on is subframe 5, move the frame grid by 5 ms\n        if self.sync is not\
+      \ None and pmt.symbol_to_string(msg) == 'half':\n            self.sync.half_shift()\n\
+      \n    def forecast(self, noutput_items, ninputs):\n        return [1] * ninputs\n\
+      \n    def general_work(self, input_items, output_items):\n        inp = input_items[0]\n\
+      \        out = output_items[0]\n        if self.sync is None:\n            self.consume(0,\
+      \ len(inp))\n            return 0\n        backlog = sum(len(f) for f, _ in\
+      \ self.pending) - self.pos\n        if backlog < 280:                      \
+      \ # take input only while the backlog is small\n            self.pending +=\
+      \ self.sync.feed(inp.copy())\n            self.consume(0, len(inp))\n      \
+      \      lag = len(self.sync.buf) / 1.92e6\n            if lag > 1.0 and self.nitems_read(0)\
+      \ > getattr(self, '_warn_at', 0):\n                self._warn_at = self.nitems_read(0)\
+      \ + int(10 * 1.92e6)\n                self._log('[sync] WARNING: %.1f s of samples\
+      \ queued - CPU is not keeping up' % lag)\n        n = 0\n        while self.pending\
+      \ and n < len(out):\n            fr, info = self.pending[0]\n            if\
+      \ self.pos == 0:\n                self.add_item_tag(0, self.nitems_written(0)\
+      \ + n, pmt.intern('frame'),\n                                  pmt.from_long(int(info['seq'])))\n\
+      \            k = min(len(fr) - self.pos, len(out) - n)\n            out[n:n\
+      \ + k] = fr[self.pos:self.pos + k]\n            n += k\n            self.pos\
+      \ += k\n            if self.pos == len(fr):\n                self.pending.pop(0)\n\
+      \                self.pos = 0\n        return n\n"
+    affinity: ''
+    alias: ''
+    comment: 'EPB #1: PSS search (3 roots, +-10 kHz), timing + CFO tracking,
+
+      CP removal -> 140 x 128 per frame, tag "frame"'
+    lib: lte
+    maxoutbuf: '0'
+    minoutbuf: '2048'
+    verbose: 'True'
+  states:
+    _io_cache: ('LTE Sync (PSS, CFO, CP removal)', 'blk', [('lib', 'None'), ('verbose',
+      'True')], [('0', 'complex', 1), ('ctrl', 'message', 1)], [('0', 'complex', 128)],
+      '', ['lib', 'verbose'])
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [1000, 400]
+    rotation: 0
+    state: enabled
+- name: thr
+  id: blocks_throttle2
+  parameters:
+    affinity: ''
+    alias: ''
+    comment: ''
+    ignoretag: 'True'
+    limit: auto
+    maximum: '0.1'
+    maxoutbuf: '0'
+    minoutbuf: '0'
+    samples_per_second: rtl_rate
+    type: complex
+    vlen: '1'
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [200, 532]
+    rotation: 0
+    state: disabled
+- name: v2s
+  id: blocks_vector_to_stream
+  parameters:
+    affinity: ''
+    alias: ''
+    comment: ''
+    maxoutbuf: '0'
+    minoutbuf: '0'
+    num_items: '128'
+    type: complex
+    vlen: '1'
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [1440, 412]
+    rotation: 0
+    state: enabled
+
 connections:
-- - rtl
-  - '0'
-  - chan
-  - '0'
-- - fsrc
-  - '0'
-  - thr
-  - '0'
-- - thr
-  - '0'
-  - chan
-  - '0'
-- - rtl
-  - '0'
-  - rec
-  - '0'
-- - chan
-  - '0'
-  - rs
-  - '0'
-- - rs
-  - '0'
-  - agc
-  - '0'
-- - agc
-  - '0'
-  - sync
-  - '0'
-- - agc
-  - '0'
-  - spec
-  - '0'
-- - sync
-  - '0'
-  - ofdm_fft
-  - '0'
-- - ofdm_fft
-  - '0'
-  - v2s
-  - '0'
-- - v2s
-  - '0'
-  - keep73
-  - '0'
-- - keep73
-  - '0'
-  - s2v
-  - '0'
-- - s2v
-  - '0'
-  - dec
-  - '0'
-- - keep73
-  - '0'
-  - gdec
-  - '0'
-- - gdec
-  - '0'
-  - gmag
-  - '0'
-- - gmag
-  - '0'
-  - gdb
-  - '0'
-- - gdb
-  - '0'
-  - gras
-  - '0'
-- - dec
-  - text
-  - mdbg
-  - print
-- - dec
-  - sync_ctrl
-  - sync
-  - ctrl
-- - dec
-  - modmap
-  - m2str
-  - pdus
-- - m2str
-  - '0'
-  - mras
-  - '0'
-- - dec
-  - pbch
-  - cbch
-  - in
-- - dec
-  - control
-  - cctl
-  - in
-- - dec
-  - qpsk
-  - cq4
-  - in
-- - dec
-  - other
-  - coth
-  - in
-- - dec
-  - qam16
-  - cq16
-  - in
-- - dec
-  - qam64
-  - cq64
-  - in
-- - dec
-  - qam256
-  - cq256
-  - in
+- [agc, '0', spec, '0']
+- [agc, '0', sync, '0']
+- [chan, '0', rs, '0']
+- [dec, control, cctl, in]
+- [dec, modmap, m2str, pdus]
+- [dec, other, coth, in]
+- [dec, pbch, cbch, in]
+- [dec, qam16, cq16, in]
+- [dec, qam256, cq256, in]
+- [dec, qam64, cq64, in]
+- [dec, qpsk, cq4, in]
+- [dec, sync_ctrl, sync, ctrl]
+- [dec, text, mdbg, print]
+- [fsrc, '0', thr, '0']
+- [gdb, '0', gras, '0']
+- [gdec, '0', gmag, '0']
+- [gmag, '0', gdb, '0']
+- [keep73, '0', gdec, '0']
+- [keep73, '0', s2v, '0']
+- [m2str, '0', mras, '0']
+- [ofdm_fft, '0', v2s, '0']
+- [rs, '0', agc, '0']
+- [rtl, '0', chan, '0']
+- [rtl, '0', rec, '0']
+- [s2v, '0', dec, '0']
+- [sync, '0', ofdm_fft, '0']
+- [thr, '0', chan, '0']
+- [v2s, '0', keep73, '0']
+
 metadata:
   file_format: 1
-  grc_version: 3.10.9.2
+  grc_version: 3.10.10.0
