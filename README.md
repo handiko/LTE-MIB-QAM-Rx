@@ -16,8 +16,9 @@ The catch is bandwidth. The carrier I'm looking at is 10 MHz wide; an RTL-SDR ha
 - **Parts 4 to 8** follow the samples through the flowgraph: front end, sync, cell ID, FFT, channel estimation.
 - **Parts 9 and 10** read the MIB, the cell's 24-bit business card.
 - **Parts 11 to 13** are the fun part: how LTE sends data with two antennas, how my decoder sorts each resource block into a modulation, and what the plots show.
-- **Part 14** goes through the console output line by line.
-- **Part 15** is the run in numbers.
+- **Parts 14 and 15** explain how to read the two raster displays.
+- **Part 16** goes through the console output line by line.
+- **Part 17** is the run in numbers.
 
 As always, some DSP and LTE words show up (OFDM, resource block, MIMO, precoding, MER…). I explain each one the first time. Where I'm interpreting rather than reading a number off the log, I say how sure I am.
 
@@ -35,7 +36,7 @@ The files:
 
 - **lte_mib_qam.grc**: the flowgraph. The Python Module and both Python blocks are inside it.
 - **lte_mib_qam_explained.md**: the technical note.
-- **lte_pe_\*.svg**: the eight diagrams in this document. Keep them in the same folder.
+- **lte_pe_\*.svg**: the nine diagrams in this document. Keep them in the same folder.
 
 ---
 
@@ -262,7 +263,7 @@ Line by line:
 - **partEARFCN-r17 = spare**: a Release 17 addition, not used by this cell.
 - **PCFICH: 0 of its 4 REGs fall in the centre**: the PCFICH says how many symbols the control region uses (1, 2 or 3). Its four small pieces are spread across the carrier at positions set by the cell ID. For cell 389 on a 50-RB carrier, all four land outside my 72 sub-carriers. So I can't read it, and I assume the worst case, 3 symbols. That costs me a few data squares per subframe but never mixes control into data.
 
-Between re-syncs the decoder re-reads the MIB every 4 frames. It prints it again only when it has to restart. The frame numbers of those restarts are useful in Part 15.
+Between re-syncs the decoder re-reads the MIB every 4 frames. It prints it again only when it has to restart. The frame numbers of those restarts are useful in Part 17.
 
 ---
 
@@ -322,17 +323,108 @@ To save CPU, the classifier runs on every 8th frame (on the same frames as the M
 
 **Unresolved:** a round cloud, mostly rank-2 transmissions.
 
-**Modulation raster:** one row per frame, 70 columns (10 subframes × 7 middle resource blocks). Teal is empty, then colours for QPSK, 16, 64, 256 and unresolved. Patterns jump out:
-
-- subframes where the middle is busy;
-- runs of frames where one user keeps getting 64-QAM;
-- the 7th column of each subframe always empty, because my carrier has an even number of resource blocks.
+**The two rasters** (the resource grid and the modulation map) get the next two parts to themselves.
 
 **What I can't see:** which user a block belongs to, or what's in it. That information sits in the control channel spread over the whole 10 MHz, and the data itself is encrypted. My display shows *how* the cell talks, never *what* it says.
 
 ---
 
-## Part 14: the console, line by line
+## Part 14: reading the resource-grid raster
+
+![How to read the resource-grid raster (top) and the modulation-map raster (bottom), with the patterns explained](lte_pe_rasters.svg)
+
+### What it is
+
+The resource-grid raster is the closest thing I have to looking straight at the radio. It shows the power of every one of the 73 FFT bins I keep, for every OFDM symbol, before any decoding:
+
+- **one column = one sub-carrier**, from −36 on the left through the DC bin at 0 to +36 on the right;
+- **one row = one OFDM symbol** (66.7 µs); 14 rows make a 1 ms subframe, and the display stacks **280 rows = 2 consecutive frames**;
+- **darkness = power**, on a 10 to 45 dB scale: black is strong, white is (almost) nothing.
+
+To save CPU, a stock Keep M in N block passes only 2 frames out of every 20 to this display. Every 0.2 s it shows a fresh pair of frames; it's a series of snapshots, not a continuous scroll. (In the first version the y-axis numbers ran from 0 to about 18 and meant nothing; they now count OFDM symbols, 0 to 280.)
+
+### The patterns
+
+**Black vertical lines: the reference signals (CRS).** The tower sends its CRS whether or not anyone is being served. Cell 389 has two antenna ports, and together they occupy **every third sub-carrier** in symbols 0, 4, 7 and 11 of every subframe. That's 4 rows in 14, always on the same sub-carriers, so in a 280-row picture squeezed into a few hundred pixels the dashes merge into **straight vertical lines**, evenly spaced, 3 bins apart. They're my receiver's health check:
+
+- **straight and sharp:** timing and frequency are locked;
+- **fading out:** too much frequency offset makes symbols leak into each other, and the lines would smear first;
+- **slanting:** the timing would be drifting.
+
+**The white column in the middle: the DC sub-carrier.** Never used by LTE, so it stays white. If it ever turns dark, the RTL's DC spike is showing through and the tuning isn't exactly at the carrier centre.
+
+**Dark horizontal bands across the full width: the control region and the broadcast symbols.**
+- The first 1–3 symbols of every subframe carry PDCCH, PHICH and PCFICH, spread across the whole carrier. They show up as dark bands **every 14 rows**, 20 per picture.
+- In subframes 0 and 5 there are two more full-width rows (SSS and PSS), and in subframe 0 four more (the PBCH). These broadcast rows have slightly white ends: the PSS and SSS use only 62 of the 72 sub-carriers, leaving 5 empty on each side.
+
+If these bands land at regular 14-row spacing, the frame alignment is right.
+
+**Speckled grey rectangles: user data.** A rectangle **12 sub-carriers wide** (one resource block) and **about 11 rows tall** (the rest of a subframe after the control region) is one resource block carrying PDSCH in that subframe. It's speckled because QAM points have different amplitudes: in 64-QAM a corner point carries 49 times the power of an inner point. QPSK blocks look a flat even grey; 16- and 64-QAM blocks look grainy. Several adjacent rectangles in one subframe usually mean one user got a wide allocation.
+
+**White rectangles with only the black dashes: empty resource blocks.** Nobody was scheduled there in that subframe. Only the always-on CRS remain.
+
+**Lighter vertical bands across all rows: a fade.** If a few neighbouring sub-carriers are lighter in every row, data and CRS alike, it's the radio channel. Reflections cancel at some frequencies (frequency-selective fading). The channel estimator corrects for it, as long as it isn't too deep.
+
+**Different shades of grey between rectangles:** the tower doesn't send every user at the same power, and with precoding the two antennas' signals add up differently at my antenna for different users. A darker rectangle isn't necessarily a "better" user.
+
+In your screenshot, the left third (about −36 to −16) is full of grainy grey: a user's data was sitting in the lower resource blocks in those frames. The right half is mostly white with clean CRS lines: idle at that moment.
+
+### What it means to the receiver
+
+This display checks the receiver itself, not the cell:
+
+- **regular vertical lines, a white DC column and full-width bands at a fixed spacing:** sync, frequency and frame timing are all right, and every later stage is working on correctly aligned squares;
+- **a thin dark vertical line that isn't on the CRS spacing:** a continuous interfering carrier;
+- **the whole picture dark and blotchy:** the dongle is overloaded; lower the gain.
+
+It's also a raw view of the cell's load before any decoding: count the grey rectangles.
+
+---
+
+## Part 15: reading the modulation-map raster
+
+### What it is
+
+The modulation map is the decoder's **verdict**: one coloured cell per resource block per subframe, the same blocks that feed the four QAM plots:
+
+- **one row = one classified frame.** The classifier runs on every 8th frame, so rows are **80 ms apart**, and 200 rows cover the last 16 seconds;
+- **70 columns = 10 subframes × 7 resource-block slots.** The x-axis numbers 0 to 10 are subframe numbers; each unit holds 7 narrow columns;
+- **colour = the class:**
+
+| Value | Colour (as on my screen) | Meaning |
+|---|---|---|
+| 0 | teal | empty: this resource block carried no data in this subframe |
+| 1 | cyan | QPSK |
+| 2 | green | 16-QAM |
+| 3 | orange | 64-QAM |
+| 4 | red | 256-QAM |
+| 5 | white | unresolved: rank 2 (two layers), multi-user, or too noisy for its grid |
+
+### The patterns
+
+**Thin teal vertical stripes, one per subframe: the unused 7th slot.** A 10 MHz carrier has an even number of resource blocks (50), so the middle 72 sub-carriers cover exactly 6 of them. The 7th slot exists only for 5 or 15 MHz carriers, where the middle cuts two blocks in half. On this cell it never carries anything, so it stays teal in every row.
+
+**Teal background: idle resource blocks.** Most of the time the middle six blocks are empty. In my run they carried data only about a fifth of the time; this was early in the morning.
+
+**Horizontal bands of colour lasting many rows: a burst of traffic.** When dozens of consecutive rows fill with white, orange and green, one or more phones are moving a lot of data for seconds at a time: a download, a video, an app update. In your screenshot, rows 100–150 hold such a band, mostly **white** (two-layer MIMO to a phone with a good signal) with **orange** 64-QAM cells in between. That's 50 rows × 80 ms = **4 seconds** of sustained traffic.
+
+**A whole row in one colour across all six blocks of a subframe:** one user got all the middle resource blocks for that millisecond. Colours that change from one subframe to the next within a row are the scheduler switching users every millisecond.
+
+**Isolated cyan or green cells:** short transmissions: a paging message, a small packet, a chat notification, a phone at the cell edge being served cautiously in QPSK.
+
+**Columns that stay white for many rows on one resource block:** if one position keeps coming out unresolved while its neighbours resolve, that block may be hit by interference or a deep fade at my antenna. It's worth comparing with the resource-grid raster.
+
+### What it means to the receiver
+
+- It's a **map of link adaptation**: the tower choosing, user by user and millisecond by millisecond, how many bits per square it dares to send. Orange and red mean users near the tower; cyan means distant or shielded ones; white means MIMO at work.
+- It's a **load meter** for the middle of the carrier: the share of non-teal cells. The `[pdsch]` line's "carried data" percentage is the same number, averaged over 5 seconds.
+- It's only as good as the channel estimate. If the whole map turns white while traffic is clearly visible in the resource grid, check the PBCH plot: if that's no longer four clean dots, the problem is the receiver, not the cell.
+
+**Two caveats.** The map shows only one frame in eight, and only 6 of the carrier's 50 resource blocks: a keyhole view of the cell, sampled. And the colours are my classifier's best fit, not the scheduler's actual decision, which travels in the control channel I can't fully see. In particular, white means "no single-layer QAM grid fits": usually rank 2, sometimes simply a 64-QAM block too noisy to resolve.
+
+---
+
+## Part 16: the console, line by line
 
 ### Starting up
 
@@ -427,7 +519,7 @@ The decoder's 5-second summary. Field by field:
 [sync] PSS found: N_ID2 = 2, metric 0.83, CFO +201.5 Hz (+0.22 ppm at 900 MHz), frame start at sample 5455992
 [decoder] sync re-acquired: restarting cell search
 ```
-"Lost" means 10 frames in a row (100 ms) with the PSS well below a quarter of its normal strength. The Sync block then searches again around its last *stable* frequency, finds the same cell at the same frequency, and the decoder starts over: cell ID, 5 ms check, MIB. Each recovery took a fraction of a second. It happened **10 times in 8 minutes**. Part 15 shows that no samples were lost when it happened, which says something about the cause.
+"Lost" means 10 frames in a row (100 ms) with the PSS well below a quarter of its normal strength. The Sync block then searches again around its last *stable* frequency, finds the same cell at the same frequency, and the decoder starts over: cell ID, 5 ms check, MIB. Each recovery took a fraction of a second. It happened **10 times in 8 minutes**. Part 17 shows that no samples were lost when it happened, which says something about the cause.
 
 ### Closing
 
@@ -438,7 +530,7 @@ GRC reports the program's exit code. 1 instead of 0 means Python ended with an e
 
 ---
 
-## Part 15: the run in numbers
+## Part 17: the run in numbers
 
 ![CFO over 8 minutes with the re-syncs, MER per modulation for every report, and the modulation mix per report](lte_pe_results.svg)
 
