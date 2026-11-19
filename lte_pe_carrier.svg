@@ -1,0 +1,106 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1180 640" width="1180" height="640" font-family="Helvetica, Arial, 'DejaVu Sans', sans-serif" role="img" aria-label="A 10 MHz LTE carrier and the slice an RTL-SDR can see">
+<title>A 10 MHz LTE carrier and the slice an RTL-SDR can see</title>
+<defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#3d3d3a"/></marker><marker id="ahc" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#A32D2D"/></marker><marker id="aht" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#0F6E56"/></marker><marker id="ahb" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#1d4ed8"/></marker><marker id="aha" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#B45309"/></marker><marker id="ahm" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#6b6b66"/></marker><marker id="ahp" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#6D28D9"/></marker><marker id="ahr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#B91C1C"/></marker><marker id="ahg" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#15803d"/></marker></defs>
+<rect width="100%" height="100%" fill="#ffffff"/>
+<text x="30.0" y="24.0" font-size="15" fill="#2b2b29" font-weight="700" text-anchor="start" dominant-baseline="central">A 10 MHz LTE carrier, and the 1.08 MHz slice I work on</text>
+<rect x="192.5" y="150.0" width="15.3" height="150.0" rx="0" fill="#E4ECF8" stroke="#1d4ed8" stroke-width="0.4"/>
+<rect x="208.4" y="150.0" width="15.3" height="150.0" rx="0" fill="#E4ECF8" stroke="#1d4ed8" stroke-width="0.4"/>
+<rect x="224.3" y="150.0" width="15.3" height="150.0" rx="0" fill="#E4ECF8" stroke="#1d4ed8" stroke-width="0.4"/>
+<rect x="240.2" y="150.0" width="15.3" height="150.0" rx="0" fill="#E4ECF8" stroke="#1d4ed8" stroke-width="0.4"/>
+<rect x="256.1" y="150.0" width="15.3" height="150.0" rx="0" fill="#E4ECF8" stroke="#1d4ed8" stroke-width="0.4"/>
+<rect x="272.0" y="150.0" width="15.3" height="150.0" rx="0" fill="#E4ECF8" stroke="#1d4ed8" stroke-width="0.4"/>
+<rect x="287.9" y="150.0" width="15.3" height="150.0" rx="0" fill="#E4ECF8" stroke="#1d4ed8" stroke-width="0.4"/>
+<rect x="303.8" y="150.0" width="15.3" height="150.0" rx="0" fill="#E4ECF8" stroke="#1d4ed8" stroke-width="0.4"/>
+<rect x="319.7" y="150.0" width="15.3" height="150.0" rx="0" fill="#E4ECF8" stroke="#1d4ed8" stroke-width="0.4"/>
+<rect x="335.6" y="150.0" width="15.3" height="150.0" rx="0" fill="#E4ECF8" stroke="#1d4ed8" stroke-width="0.4"/>
+<rect x="351.5" y="150.0" width="15.3" height="150.0" rx="0" fill="#E4ECF8" stroke="#1d4ed8" stroke-width="0.4"/>
+<rect x="367.4" y="150.0" width="15.3" height="150.0" rx="0" fill="#E4ECF8" stroke="#1d4ed8" stroke-width="0.4"/>
+<rect x="383.3" y="150.0" width="15.3" height="150.0" rx="0" fill="#E4ECF8" stroke="#1d4ed8" stroke-width="0.4"/>
+<rect x="399.2" y="150.0" width="15.3" height="150.0" rx="0" fill="#E4ECF8" stroke="#1d4ed8" stroke-width="0.4"/>
+<rect x="415.1" y="150.0" width="15.3" height="150.0" rx="0" fill="#E4ECF8" stroke="#1d4ed8" stroke-width="0.4"/>
+<rect x="431.0" y="150.0" width="15.3" height="150.0" rx="0" fill="#E4ECF8" stroke="#1d4ed8" stroke-width="0.4"/>
+<rect x="446.9" y="150.0" width="15.3" height="150.0" rx="0" fill="#E4ECF8" stroke="#1d4ed8" stroke-width="0.4"/>
+<rect x="462.8" y="150.0" width="15.3" height="150.0" rx="0" fill="#E4ECF8" stroke="#1d4ed8" stroke-width="0.4"/>
+<rect x="478.7" y="150.0" width="15.3" height="150.0" rx="0" fill="#E4ECF8" stroke="#1d4ed8" stroke-width="0.4"/>
+<rect x="494.6" y="150.0" width="15.3" height="150.0" rx="0" fill="#E4ECF8" stroke="#1d4ed8" stroke-width="0.4"/>
+<rect x="510.5" y="150.0" width="15.3" height="150.0" rx="0" fill="#E4ECF8" stroke="#1d4ed8" stroke-width="0.4"/>
+<rect x="526.4" y="150.0" width="15.3" height="150.0" rx="0" fill="#E4ECF8" stroke="#1d4ed8" stroke-width="0.4"/>
+<rect x="542.3" y="150.0" width="15.3" height="150.0" rx="0" fill="#F8E6E4" stroke="#A32D2D" stroke-width="0.4"/>
+<rect x="558.2" y="150.0" width="15.3" height="150.0" rx="0" fill="#F8E6E4" stroke="#A32D2D" stroke-width="0.4"/>
+<rect x="574.1" y="150.0" width="15.3" height="150.0" rx="0" fill="#F8E6E4" stroke="#A32D2D" stroke-width="0.4"/>
+<rect x="590.0" y="150.0" width="15.3" height="150.0" rx="0" fill="#F8E6E4" stroke="#A32D2D" stroke-width="0.4"/>
+<rect x="605.9" y="150.0" width="15.3" height="150.0" rx="0" fill="#F8E6E4" stroke="#A32D2D" stroke-width="0.4"/>
+<rect x="621.8" y="150.0" width="15.3" height="150.0" rx="0" fill="#F8E6E4" stroke="#A32D2D" stroke-width="0.4"/>
+<rect x="637.7" y="150.0" width="15.3" height="150.0" rx="0" fill="#E4ECF8" stroke="#1d4ed8" stroke-width="0.4"/>
+<rect x="653.6" y="150.0" width="15.3" height="150.0" rx="0" fill="#E4ECF8" stroke="#1d4ed8" stroke-width="0.4"/>
+<rect x="669.5" y="150.0" width="15.3" height="150.0" rx="0" fill="#E4ECF8" stroke="#1d4ed8" stroke-width="0.4"/>
+<rect x="685.4" y="150.0" width="15.3" height="150.0" rx="0" fill="#E4ECF8" stroke="#1d4ed8" stroke-width="0.4"/>
+<rect x="701.3" y="150.0" width="15.3" height="150.0" rx="0" fill="#E4ECF8" stroke="#1d4ed8" stroke-width="0.4"/>
+<rect x="717.2" y="150.0" width="15.3" height="150.0" rx="0" fill="#E4ECF8" stroke="#1d4ed8" stroke-width="0.4"/>
+<rect x="733.1" y="150.0" width="15.3" height="150.0" rx="0" fill="#E4ECF8" stroke="#1d4ed8" stroke-width="0.4"/>
+<rect x="749.0" y="150.0" width="15.3" height="150.0" rx="0" fill="#E4ECF8" stroke="#1d4ed8" stroke-width="0.4"/>
+<rect x="764.9" y="150.0" width="15.3" height="150.0" rx="0" fill="#E4ECF8" stroke="#1d4ed8" stroke-width="0.4"/>
+<rect x="780.8" y="150.0" width="15.3" height="150.0" rx="0" fill="#E4ECF8" stroke="#1d4ed8" stroke-width="0.4"/>
+<rect x="796.7" y="150.0" width="15.3" height="150.0" rx="0" fill="#E4ECF8" stroke="#1d4ed8" stroke-width="0.4"/>
+<rect x="812.6" y="150.0" width="15.3" height="150.0" rx="0" fill="#E4ECF8" stroke="#1d4ed8" stroke-width="0.4"/>
+<rect x="828.5" y="150.0" width="15.3" height="150.0" rx="0" fill="#E4ECF8" stroke="#1d4ed8" stroke-width="0.4"/>
+<rect x="844.4" y="150.0" width="15.3" height="150.0" rx="0" fill="#E4ECF8" stroke="#1d4ed8" stroke-width="0.4"/>
+<rect x="860.3" y="150.0" width="15.3" height="150.0" rx="0" fill="#E4ECF8" stroke="#1d4ed8" stroke-width="0.4"/>
+<rect x="876.2" y="150.0" width="15.3" height="150.0" rx="0" fill="#E4ECF8" stroke="#1d4ed8" stroke-width="0.4"/>
+<rect x="892.1" y="150.0" width="15.3" height="150.0" rx="0" fill="#E4ECF8" stroke="#1d4ed8" stroke-width="0.4"/>
+<rect x="908.0" y="150.0" width="15.3" height="150.0" rx="0" fill="#E4ECF8" stroke="#1d4ed8" stroke-width="0.4"/>
+<rect x="923.9" y="150.0" width="15.3" height="150.0" rx="0" fill="#E4ECF8" stroke="#1d4ed8" stroke-width="0.4"/>
+<rect x="939.8" y="150.0" width="15.3" height="150.0" rx="0" fill="#E4ECF8" stroke="#1d4ed8" stroke-width="0.4"/>
+<rect x="955.7" y="150.0" width="15.3" height="150.0" rx="0" fill="#E4ECF8" stroke="#1d4ed8" stroke-width="0.4"/>
+<rect x="971.6" y="150.0" width="15.3" height="150.0" rx="0" fill="#E4ECF8" stroke="#1d4ed8" stroke-width="0.4"/>
+<line x1="590.0" y1="130.0" x2="590.0" y2="310.0" stroke="#2b2b29" stroke-width="1.2" stroke-dasharray="3 3"/>
+<text x="590.0" y="120.0" font-size="10.5" fill="#2b2b29" font-weight="700" text-anchor="middle" dominant-baseline="central">DC sub-carrier: never used (the notch you saw in the spectrum)</text>
+<line x1="60.0" y1="300.0" x2="1120.0" y2="300.0" stroke="#3d3d3a" stroke-width="1"/>
+<line x1="60.0" y1="300.0" x2="60.0" y2="305.0" stroke="#3d3d3a" stroke-width="1"/>
+<text x="60.0" y="316.0" font-size="9.5" fill="#6b6b66" font-weight="400" text-anchor="middle" dominant-baseline="central">-6 MHz</text>
+<line x1="148.3" y1="300.0" x2="148.3" y2="305.0" stroke="#3d3d3a" stroke-width="1"/>
+<text x="148.3" y="316.0" font-size="9.5" fill="#6b6b66" font-weight="400" text-anchor="middle" dominant-baseline="central">-5 MHz</text>
+<line x1="236.7" y1="300.0" x2="236.7" y2="305.0" stroke="#3d3d3a" stroke-width="1"/>
+<text x="236.7" y="316.0" font-size="9.5" fill="#6b6b66" font-weight="400" text-anchor="middle" dominant-baseline="central">-4 MHz</text>
+<line x1="325.0" y1="300.0" x2="325.0" y2="305.0" stroke="#3d3d3a" stroke-width="1"/>
+<text x="325.0" y="316.0" font-size="9.5" fill="#6b6b66" font-weight="400" text-anchor="middle" dominant-baseline="central">-3 MHz</text>
+<line x1="413.3" y1="300.0" x2="413.3" y2="305.0" stroke="#3d3d3a" stroke-width="1"/>
+<text x="413.3" y="316.0" font-size="9.5" fill="#6b6b66" font-weight="400" text-anchor="middle" dominant-baseline="central">-2 MHz</text>
+<line x1="501.7" y1="300.0" x2="501.7" y2="305.0" stroke="#3d3d3a" stroke-width="1"/>
+<text x="501.7" y="316.0" font-size="9.5" fill="#6b6b66" font-weight="400" text-anchor="middle" dominant-baseline="central">-1 MHz</text>
+<line x1="590.0" y1="300.0" x2="590.0" y2="305.0" stroke="#3d3d3a" stroke-width="1"/>
+<text x="590.0" y="316.0" font-size="9.5" fill="#6b6b66" font-weight="400" text-anchor="middle" dominant-baseline="central">0 MHz</text>
+<line x1="678.3" y1="300.0" x2="678.3" y2="305.0" stroke="#3d3d3a" stroke-width="1"/>
+<text x="678.3" y="316.0" font-size="9.5" fill="#6b6b66" font-weight="400" text-anchor="middle" dominant-baseline="central">+1 MHz</text>
+<line x1="766.7" y1="300.0" x2="766.7" y2="305.0" stroke="#3d3d3a" stroke-width="1"/>
+<text x="766.7" y="316.0" font-size="9.5" fill="#6b6b66" font-weight="400" text-anchor="middle" dominant-baseline="central">+2 MHz</text>
+<line x1="855.0" y1="300.0" x2="855.0" y2="305.0" stroke="#3d3d3a" stroke-width="1"/>
+<text x="855.0" y="316.0" font-size="9.5" fill="#6b6b66" font-weight="400" text-anchor="middle" dominant-baseline="central">+3 MHz</text>
+<line x1="943.3" y1="300.0" x2="943.3" y2="305.0" stroke="#3d3d3a" stroke-width="1"/>
+<text x="943.3" y="316.0" font-size="9.5" fill="#6b6b66" font-weight="400" text-anchor="middle" dominant-baseline="central">+4 MHz</text>
+<line x1="1031.7" y1="300.0" x2="1031.7" y2="305.0" stroke="#3d3d3a" stroke-width="1"/>
+<text x="1031.7" y="316.0" font-size="9.5" fill="#6b6b66" font-weight="400" text-anchor="middle" dominant-baseline="central">+5 MHz</text>
+<line x1="1120.0" y1="300.0" x2="1120.0" y2="305.0" stroke="#3d3d3a" stroke-width="1"/>
+<text x="1120.0" y="316.0" font-size="9.5" fill="#6b6b66" font-weight="400" text-anchor="middle" dominant-baseline="central">+6 MHz</text>
+<text x="391.2" y="225.0" font-size="11" fill="#1d4ed8" font-weight="700" text-anchor="middle" dominant-baseline="central">22 resource blocks</text>
+<text x="788.8" y="225.0" font-size="11" fill="#1d4ed8" font-weight="700" text-anchor="middle" dominant-baseline="central">22 resource blocks</text>
+<text x="590.0" y="260.0" font-size="10.5" fill="#A32D2D" font-weight="700" text-anchor="middle" dominant-baseline="central">centre</text>
+<text x="590.0" y="274.0" font-size="10.5" fill="#A32D2D" font-weight="700" text-anchor="middle" dominant-baseline="central">6 RBs</text>
+<line x1="192.5" y1="345.0" x2="987.5" y2="345.0" stroke="#1d4ed8" stroke-width="2"/>
+<line x1="192.5" y1="339.0" x2="192.5" y2="351.0" stroke="#1d4ed8" stroke-width="2"/>
+<line x1="987.5" y1="339.0" x2="987.5" y2="351.0" stroke="#1d4ed8" stroke-width="2"/>
+<text x="590.0" y="361.0" font-size="11" fill="#1d4ed8" font-weight="700" text-anchor="middle" dominant-baseline="central">50 resource blocks × 12 sub-carriers = 600 sub-carriers, 9 MHz occupied, 10 MHz channel</text>
+<line x1="484.0" y1="400.0" x2="696.0" y2="400.0" stroke="#B45309" stroke-width="2"/>
+<line x1="484.0" y1="394.0" x2="484.0" y2="406.0" stroke="#B45309" stroke-width="2"/>
+<line x1="696.0" y1="394.0" x2="696.0" y2="406.0" stroke="#B45309" stroke-width="2"/>
+<text x="590.0" y="416.0" font-size="11" fill="#B45309" font-weight="700" text-anchor="middle" dominant-baseline="central">RTL-SDR at 2.4 MS/s: ±1.2 MHz</text>
+<text x="590.0" y="431.0" font-size="10" fill="#6b6b66" font-weight="400" text-anchor="middle" dominant-baseline="central">the rest of the carrier falls in its anti-alias roll-off</text>
+<line x1="542.3" y1="465.0" x2="637.7" y2="465.0" stroke="#A32D2D" stroke-width="2"/>
+<line x1="542.3" y1="459.0" x2="542.3" y2="471.0" stroke="#A32D2D" stroke-width="2"/>
+<line x1="637.7" y1="459.0" x2="637.7" y2="471.0" stroke="#A32D2D" stroke-width="2"/>
+<text x="590.0" y="481.0" font-size="11" fill="#A32D2D" font-weight="700" text-anchor="middle" dominant-baseline="central">what I keep: 72 sub-carriers = 6 RBs = 1.08 MHz</text>
+<text x="590.0" y="496.0" font-size="10" fill="#6b6b66" font-weight="400" text-anchor="middle" dominant-baseline="central">PSS, SSS, PBCH always live here; data lands here when the scheduler puts it here</text>
+<text x="60.0" y="560.0" font-size="11.5" fill="#2b2b29" font-weight="400" text-anchor="start" dominant-baseline="central">Why this works: LTE puts everything a phone needs to find and identify a cell (PSS, SSS, PBCH = the MIB) in these middle 72</text>
+<text x="60.0" y="575.5" font-size="11.5" fill="#2b2b29" font-weight="400" text-anchor="start" dominant-baseline="central">sub-carriers, whatever the bandwidth (1.4 to 20 MHz). The reference signals (CRS) are numbered so that the middle ones</text>
+<text x="60.0" y="591.0" font-size="11.5" fill="#2b2b29" font-weight="400" text-anchor="start" dominant-baseline="central">are the same for every bandwidth. So a receiver that only sees 1.08 MHz can still find, identify and equalise any LTE cell.</text>
+</svg>

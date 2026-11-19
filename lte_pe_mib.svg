@@ -1,0 +1,152 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1180 700" width="1180" height="700" font-family="Helvetica, Arial, 'DejaVu Sans', sans-serif" role="img" aria-label="LTE MIB: 24 bits, the coding chain and the 40 ms cycle">
+<title>LTE MIB: 24 bits, the coding chain and the 40 ms cycle</title>
+<defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#3d3d3a"/></marker><marker id="ahc" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#A32D2D"/></marker><marker id="aht" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#0F6E56"/></marker><marker id="ahb" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#1d4ed8"/></marker><marker id="aha" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#B45309"/></marker><marker id="ahm" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#6b6b66"/></marker><marker id="ahp" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#6D28D9"/></marker><marker id="ahr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#B91C1C"/></marker><marker id="ahg" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#15803d"/></marker></defs>
+<rect width="100%" height="100%" fill="#ffffff"/>
+<text x="30.0" y="24.0" font-size="15" fill="#2b2b29" font-weight="700" text-anchor="start" dominant-baseline="central">The MIB: 24 bits, protected sixteen-fold, read from one 10 ms frame</text>
+<rect x="40.0" y="64.0" width="42.0" height="34.0" rx="0" fill="#E3F2EC" stroke="#0F6E56" stroke-width="0.8"/>
+<text x="61.0" y="81.0" font-size="12" fill="#0F6E56" font-weight="700" text-anchor="middle" dominant-baseline="central">0</text>
+<rect x="82.0" y="64.0" width="42.0" height="34.0" rx="0" fill="#E3F2EC" stroke="#0F6E56" stroke-width="0.8"/>
+<text x="103.0" y="81.0" font-size="12" fill="#0F6E56" font-weight="700" text-anchor="middle" dominant-baseline="central">1</text>
+<rect x="124.0" y="64.0" width="42.0" height="34.0" rx="0" fill="#E3F2EC" stroke="#0F6E56" stroke-width="0.8"/>
+<text x="145.0" y="81.0" font-size="12" fill="#0F6E56" font-weight="700" text-anchor="middle" dominant-baseline="central">1</text>
+<rect x="40.0" y="64.0" width="126.0" height="34.0" rx="0" fill="none" stroke="#3d3d3a" stroke-width="1.6"/>
+<text x="103.0" y="114.0" font-size="10" fill="#2b2b29" font-weight="700" text-anchor="middle" dominant-baseline="central">bandwidth</text>
+<text x="103.0" y="130.0" font-size="10" fill="#A32D2D" font-weight="700" text-anchor="middle" dominant-baseline="central">n50 = 10 MHz</text>
+<rect x="166.0" y="64.0" width="42.0" height="34.0" rx="0" fill="#E3F2EC" stroke="#0F6E56" stroke-width="0.8"/>
+<text x="187.0" y="81.0" font-size="12" fill="#0F6E56" font-weight="700" text-anchor="middle" dominant-baseline="central">0</text>
+<rect x="166.0" y="64.0" width="42.0" height="34.0" rx="0" fill="none" stroke="#3d3d3a" stroke-width="1.6"/>
+<text x="187.0" y="114.0" font-size="10" fill="#2b2b29" font-weight="700" text-anchor="middle" dominant-baseline="central">PHICH dur.</text>
+<text x="187.0" y="130.0" font-size="10" fill="#A32D2D" font-weight="700" text-anchor="middle" dominant-baseline="central">normal</text>
+<rect x="208.0" y="64.0" width="42.0" height="34.0" rx="0" fill="#E3F2EC" stroke="#0F6E56" stroke-width="0.8"/>
+<text x="229.0" y="81.0" font-size="12" fill="#0F6E56" font-weight="700" text-anchor="middle" dominant-baseline="central">1</text>
+<rect x="250.0" y="64.0" width="42.0" height="34.0" rx="0" fill="#E3F2EC" stroke="#0F6E56" stroke-width="0.8"/>
+<text x="271.0" y="81.0" font-size="12" fill="#0F6E56" font-weight="700" text-anchor="middle" dominant-baseline="central">0</text>
+<rect x="208.0" y="64.0" width="84.0" height="34.0" rx="0" fill="none" stroke="#3d3d3a" stroke-width="1.6"/>
+<text x="250.0" y="114.0" font-size="10" fill="#2b2b29" font-weight="700" text-anchor="middle" dominant-baseline="central">PHICH Ng</text>
+<text x="250.0" y="130.0" font-size="10" fill="#A32D2D" font-weight="700" text-anchor="middle" dominant-baseline="central">one</text>
+<rect x="292.0" y="64.0" width="42.0" height="34.0" rx="0" fill="#E3F2EC" stroke="#0F6E56" stroke-width="0.8"/>
+<text x="313.0" y="81.0" font-size="12" fill="#0F6E56" font-weight="700" text-anchor="middle" dominant-baseline="central">0</text>
+<rect x="334.0" y="64.0" width="42.0" height="34.0" rx="0" fill="#E3F2EC" stroke="#0F6E56" stroke-width="0.8"/>
+<text x="355.0" y="81.0" font-size="12" fill="#0F6E56" font-weight="700" text-anchor="middle" dominant-baseline="central">0</text>
+<rect x="376.0" y="64.0" width="42.0" height="34.0" rx="0" fill="#E3F2EC" stroke="#0F6E56" stroke-width="0.8"/>
+<text x="397.0" y="81.0" font-size="12" fill="#0F6E56" font-weight="700" text-anchor="middle" dominant-baseline="central">1</text>
+<rect x="418.0" y="64.0" width="42.0" height="34.0" rx="0" fill="#E3F2EC" stroke="#0F6E56" stroke-width="0.8"/>
+<text x="439.0" y="81.0" font-size="12" fill="#0F6E56" font-weight="700" text-anchor="middle" dominant-baseline="central">1</text>
+<rect x="460.0" y="64.0" width="42.0" height="34.0" rx="0" fill="#E3F2EC" stroke="#0F6E56" stroke-width="0.8"/>
+<text x="481.0" y="81.0" font-size="12" fill="#0F6E56" font-weight="700" text-anchor="middle" dominant-baseline="central">1</text>
+<rect x="502.0" y="64.0" width="42.0" height="34.0" rx="0" fill="#E3F2EC" stroke="#0F6E56" stroke-width="0.8"/>
+<text x="523.0" y="81.0" font-size="12" fill="#0F6E56" font-weight="700" text-anchor="middle" dominant-baseline="central">0</text>
+<rect x="544.0" y="64.0" width="42.0" height="34.0" rx="0" fill="#E3F2EC" stroke="#0F6E56" stroke-width="0.8"/>
+<text x="565.0" y="81.0" font-size="12" fill="#0F6E56" font-weight="700" text-anchor="middle" dominant-baseline="central">1</text>
+<rect x="586.0" y="64.0" width="42.0" height="34.0" rx="0" fill="#E3F2EC" stroke="#0F6E56" stroke-width="0.8"/>
+<text x="607.0" y="81.0" font-size="12" fill="#0F6E56" font-weight="700" text-anchor="middle" dominant-baseline="central">1</text>
+<rect x="292.0" y="64.0" width="336.0" height="34.0" rx="0" fill="none" stroke="#3d3d3a" stroke-width="1.6"/>
+<text x="460.0" y="114.0" font-size="10" fill="#2b2b29" font-weight="700" text-anchor="middle" dominant-baseline="central">SFN (8 MSB)</text>
+<text x="460.0" y="130.0" font-size="10" fill="#A32D2D" font-weight="700" text-anchor="middle" dominant-baseline="central">59</text>
+<rect x="628.0" y="64.0" width="42.0" height="34.0" rx="0" fill="#E3F2EC" stroke="#0F6E56" stroke-width="0.8"/>
+<text x="649.0" y="81.0" font-size="12" fill="#0F6E56" font-weight="700" text-anchor="middle" dominant-baseline="central">0</text>
+<rect x="670.0" y="64.0" width="42.0" height="34.0" rx="0" fill="#E3F2EC" stroke="#0F6E56" stroke-width="0.8"/>
+<text x="691.0" y="81.0" font-size="12" fill="#0F6E56" font-weight="700" text-anchor="middle" dominant-baseline="central">0</text>
+<rect x="712.0" y="64.0" width="42.0" height="34.0" rx="0" fill="#E3F2EC" stroke="#0F6E56" stroke-width="0.8"/>
+<text x="733.0" y="81.0" font-size="12" fill="#0F6E56" font-weight="700" text-anchor="middle" dominant-baseline="central">0</text>
+<rect x="754.0" y="64.0" width="42.0" height="34.0" rx="0" fill="#E3F2EC" stroke="#0F6E56" stroke-width="0.8"/>
+<text x="775.0" y="81.0" font-size="12" fill="#0F6E56" font-weight="700" text-anchor="middle" dominant-baseline="central">0</text>
+<rect x="796.0" y="64.0" width="42.0" height="34.0" rx="0" fill="#E3F2EC" stroke="#0F6E56" stroke-width="0.8"/>
+<text x="817.0" y="81.0" font-size="12" fill="#0F6E56" font-weight="700" text-anchor="middle" dominant-baseline="central">0</text>
+<rect x="628.0" y="64.0" width="210.0" height="34.0" rx="0" fill="none" stroke="#3d3d3a" stroke-width="1.6"/>
+<text x="733.0" y="114.0" font-size="10" fill="#2b2b29" font-weight="700" text-anchor="middle" dominant-baseline="central">SIB1-BR</text>
+<text x="733.0" y="130.0" font-size="10" fill="#A32D2D" font-weight="700" text-anchor="middle" dominant-baseline="central">0: no LTE-M</text>
+<rect x="838.0" y="64.0" width="42.0" height="34.0" rx="0" fill="#E3F2EC" stroke="#0F6E56" stroke-width="0.8"/>
+<text x="859.0" y="81.0" font-size="12" fill="#0F6E56" font-weight="700" text-anchor="middle" dominant-baseline="central">0</text>
+<rect x="838.0" y="64.0" width="42.0" height="34.0" rx="0" fill="none" stroke="#3d3d3a" stroke-width="1.6"/>
+<text x="859.0" y="114.0" font-size="10" fill="#2b2b29" font-weight="700" text-anchor="middle" dominant-baseline="central">unch.</text>
+<text x="859.0" y="130.0" font-size="10" fill="#A32D2D" font-weight="700" text-anchor="middle" dominant-baseline="central">FALSE</text>
+<rect x="880.0" y="64.0" width="42.0" height="34.0" rx="0" fill="#E3F2EC" stroke="#0F6E56" stroke-width="0.8"/>
+<text x="901.0" y="81.0" font-size="12" fill="#0F6E56" font-weight="700" text-anchor="middle" dominant-baseline="central">0</text>
+<rect x="922.0" y="64.0" width="42.0" height="34.0" rx="0" fill="#E3F2EC" stroke="#0F6E56" stroke-width="0.8"/>
+<text x="943.0" y="81.0" font-size="12" fill="#0F6E56" font-weight="700" text-anchor="middle" dominant-baseline="central">0</text>
+<rect x="880.0" y="64.0" width="84.0" height="34.0" rx="0" fill="none" stroke="#3d3d3a" stroke-width="1.6"/>
+<text x="922.0" y="114.0" font-size="10" fill="#2b2b29" font-weight="700" text-anchor="middle" dominant-baseline="central">partEARFCN</text>
+<text x="922.0" y="130.0" font-size="10" fill="#A32D2D" font-weight="700" text-anchor="middle" dominant-baseline="central">spare</text>
+<rect x="964.0" y="64.0" width="42.0" height="34.0" rx="0" fill="#E3F2EC" stroke="#0F6E56" stroke-width="0.8"/>
+<text x="985.0" y="81.0" font-size="12" fill="#0F6E56" font-weight="700" text-anchor="middle" dominant-baseline="central">0</text>
+<rect x="964.0" y="64.0" width="42.0" height="34.0" rx="0" fill="none" stroke="#3d3d3a" stroke-width="1.6"/>
+<text x="985.0" y="114.0" font-size="10" fill="#2b2b29" font-weight="700" text-anchor="middle" dominant-baseline="central">sp.</text>
+<text x="985.0" y="130.0" font-size="10" fill="#A32D2D" font-weight="700" text-anchor="middle" dominant-baseline="central">—</text>
+<text x="40.0" y="160.0" font-size="10" fill="#6b6b66" font-weight="400" text-anchor="start" dominant-baseline="central">first MIB of my run, bits reconstructed from the decoded values</text>
+<text x="30.0" y="200.0" font-size="12" fill="#2b2b29" font-weight="700" text-anchor="start" dominant-baseline="central">Tower side</text>
+<rect x="30.0" y="216.0" width="150.0" height="74.0" rx="8" fill="#E3F2EC" stroke="#0F6E56" stroke-width="1.3"/>
+<text x="105.0" y="237.5" font-size="12" fill="#0F6E56" font-weight="700" text-anchor="middle" dominant-baseline="central">MIB</text>
+<text x="105.0" y="254.5" font-size="10.5" fill="#2b2b29" font-weight="400" text-anchor="middle" dominant-baseline="central">24 bits</text>
+<text x="105.0" y="269.5" font-size="10.5" fill="#2b2b29" font-weight="400" text-anchor="middle" dominant-baseline="central"></text>
+<path d="M180.0 253.0 L194.0 253.0" fill="none" stroke="#0F6E56" stroke-width="1.4" marker-end="url(#aht)"/>
+<rect x="194.0" y="216.0" width="150.0" height="74.0" rx="8" fill="#E3F2EC" stroke="#0F6E56" stroke-width="1.3"/>
+<text x="269.0" y="237.5" font-size="12" fill="#0F6E56" font-weight="700" text-anchor="middle" dominant-baseline="central">+ CRC-16</text>
+<text x="269.0" y="254.5" font-size="10.5" fill="#2b2b29" font-weight="400" text-anchor="middle" dominant-baseline="central">40 bits</text>
+<text x="269.0" y="269.5" font-size="10.5" fill="#2b2b29" font-weight="400" text-anchor="middle" dominant-baseline="central">XOR mask = ports</text>
+<path d="M344.0 253.0 L358.0 253.0" fill="none" stroke="#0F6E56" stroke-width="1.4" marker-end="url(#aht)"/>
+<rect x="358.0" y="216.0" width="150.0" height="74.0" rx="8" fill="#E3F2EC" stroke="#0F6E56" stroke-width="1.3"/>
+<text x="433.0" y="237.5" font-size="12" fill="#0F6E56" font-weight="700" text-anchor="middle" dominant-baseline="central">TBCC ⅓</text>
+<text x="433.0" y="254.5" font-size="10.5" fill="#2b2b29" font-weight="400" text-anchor="middle" dominant-baseline="central">120 bits</text>
+<text x="433.0" y="269.5" font-size="10.5" fill="#2b2b29" font-weight="400" text-anchor="middle" dominant-baseline="central">tail-biting</text>
+<path d="M508.0 253.0 L522.0 253.0" fill="none" stroke="#0F6E56" stroke-width="1.4" marker-end="url(#aht)"/>
+<rect x="522.0" y="216.0" width="150.0" height="74.0" rx="8" fill="#E3F2EC" stroke="#0F6E56" stroke-width="1.3"/>
+<text x="597.0" y="237.5" font-size="12" fill="#0F6E56" font-weight="700" text-anchor="middle" dominant-baseline="central">rate match</text>
+<text x="597.0" y="254.5" font-size="10.5" fill="#2b2b29" font-weight="400" text-anchor="middle" dominant-baseline="central">1920 bits</text>
+<text x="597.0" y="269.5" font-size="10.5" fill="#2b2b29" font-weight="400" text-anchor="middle" dominant-baseline="central">16 × each bit</text>
+<path d="M672.0 253.0 L686.0 253.0" fill="none" stroke="#0F6E56" stroke-width="1.4" marker-end="url(#aht)"/>
+<rect x="686.0" y="216.0" width="150.0" height="74.0" rx="8" fill="#E3F2EC" stroke="#0F6E56" stroke-width="1.3"/>
+<text x="761.0" y="237.5" font-size="12" fill="#0F6E56" font-weight="700" text-anchor="middle" dominant-baseline="central">scramble</text>
+<text x="761.0" y="254.5" font-size="10.5" fill="#2b2b29" font-weight="400" text-anchor="middle" dominant-baseline="central">Gold, seed PCI</text>
+<text x="761.0" y="269.5" font-size="10.5" fill="#2b2b29" font-weight="400" text-anchor="middle" dominant-baseline="central">over 40 ms</text>
+<path d="M836.0 253.0 L850.0 253.0" fill="none" stroke="#0F6E56" stroke-width="1.4" marker-end="url(#aht)"/>
+<rect x="850.0" y="216.0" width="150.0" height="74.0" rx="8" fill="#E3F2EC" stroke="#0F6E56" stroke-width="1.3"/>
+<text x="925.0" y="237.5" font-size="12" fill="#0F6E56" font-weight="700" text-anchor="middle" dominant-baseline="central">QPSK + SFBC</text>
+<text x="925.0" y="254.5" font-size="10.5" fill="#2b2b29" font-weight="400" text-anchor="middle" dominant-baseline="central">4 × 240 symbols</text>
+<text x="925.0" y="269.5" font-size="10.5" fill="#2b2b29" font-weight="400" text-anchor="middle" dominant-baseline="central">2 antennas</text>
+<path d="M1000.0 253.0 L1014.0 253.0" fill="none" stroke="#0F6E56" stroke-width="1.4" marker-end="url(#aht)"/>
+<rect x="1014.0" y="216.0" width="150.0" height="74.0" rx="8" fill="#E3F2EC" stroke="#0F6E56" stroke-width="1.3"/>
+<text x="1089.0" y="237.5" font-size="12" fill="#0F6E56" font-weight="700" text-anchor="middle" dominant-baseline="central">4 frames</text>
+<text x="1089.0" y="254.5" font-size="10.5" fill="#2b2b29" font-weight="400" text-anchor="middle" dominant-baseline="central">10 ms each</text>
+<text x="1089.0" y="269.5" font-size="10.5" fill="#2b2b29" font-weight="400" text-anchor="middle" dominant-baseline="central">480 bits per frame</text>
+<text x="30.0" y="330.0" font-size="12" fill="#2b2b29" font-weight="700" text-anchor="start" dominant-baseline="central">The CRC mask is how the tower says how many antennas it has</text>
+<rect x="40.0" y="346.0" width="340.0" height="52.0" rx="6" fill="#fafaf7" stroke="#6b6b66" stroke-width="0.8"/>
+<text x="54.0" y="363.0" font-size="11.5" fill="#6b6b66" font-weight="700" text-anchor="start" dominant-baseline="central">1 port</text>
+<text x="54.0" y="383.0" font-size="11" fill="#2b2b29" font-weight="400" text-anchor="start" dominant-baseline="central" font-family="monospace">0000 0000 0000 0000</text>
+<rect x="410.0" y="346.0" width="340.0" height="52.0" rx="6" fill="#F8E6E4" stroke="#A32D2D" stroke-width="1.3"/>
+<text x="424.0" y="363.0" font-size="11.5" fill="#A32D2D" font-weight="700" text-anchor="start" dominant-baseline="central">2 ports</text>
+<text x="424.0" y="383.0" font-size="11" fill="#2b2b29" font-weight="400" text-anchor="start" dominant-baseline="central" font-family="monospace">1111 1111 1111 1111</text>
+<text x="736.0" y="363.0" font-size="10.5" fill="#A32D2D" font-weight="700" text-anchor="end" dominant-baseline="central">CRC passes → 2</text>
+<rect x="780.0" y="346.0" width="340.0" height="52.0" rx="6" fill="#fafaf7" stroke="#6b6b66" stroke-width="0.8"/>
+<text x="794.0" y="363.0" font-size="11.5" fill="#6b6b66" font-weight="700" text-anchor="start" dominant-baseline="central">4 ports</text>
+<text x="794.0" y="383.0" font-size="11" fill="#2b2b29" font-weight="400" text-anchor="start" dominant-baseline="central" font-family="monospace">0101 0101 0101 0101</text>
+<text x="30.0" y="440.0" font-size="12" fill="#2b2b29" font-weight="700" text-anchor="start" dominant-baseline="central">The 40 ms cycle: each frame carries a different quarter of the 1920 bits (and each quarter alone is decodable)</text>
+<rect x="60.0" y="460.0" width="126.0" height="40.0" rx="4" fill="#F8D9B5" stroke="#B45309" stroke-width="0.8"/>
+<text x="123.0" y="474.0" font-size="10.5" fill="#B45309" font-weight="700" text-anchor="middle" dominant-baseline="central">quarter 0</text>
+<text x="123.0" y="490.0" font-size="9.5" fill="#6b6b66" font-weight="400" text-anchor="middle" dominant-baseline="central">SFN 236</text>
+<rect x="190.0" y="460.0" width="126.0" height="40.0" rx="4" fill="#F2B880" stroke="#B45309" stroke-width="0.8"/>
+<text x="253.0" y="474.0" font-size="10.5" fill="#B45309" font-weight="700" text-anchor="middle" dominant-baseline="central">quarter 1</text>
+<text x="253.0" y="490.0" font-size="9.5" fill="#6b6b66" font-weight="400" text-anchor="middle" dominant-baseline="central">SFN 237</text>
+<rect x="320.0" y="460.0" width="126.0" height="40.0" rx="4" fill="#F8D9B5" stroke="#B45309" stroke-width="0.8"/>
+<text x="383.0" y="474.0" font-size="10.5" fill="#B45309" font-weight="700" text-anchor="middle" dominant-baseline="central">quarter 2</text>
+<text x="383.0" y="490.0" font-size="9.5" fill="#6b6b66" font-weight="400" text-anchor="middle" dominant-baseline="central">SFN 238</text>
+<rect x="450.0" y="460.0" width="126.0" height="40.0" rx="4" fill="#F2B880" stroke="#B45309" stroke-width="0.8"/>
+<text x="513.0" y="474.0" font-size="10.5" fill="#B45309" font-weight="700" text-anchor="middle" dominant-baseline="central">quarter 3</text>
+<text x="513.0" y="490.0" font-size="9.5" fill="#6b6b66" font-weight="400" text-anchor="middle" dominant-baseline="central">SFN 239</text>
+<rect x="580.0" y="460.0" width="126.0" height="40.0" rx="4" fill="#F8D9B5" stroke="#B45309" stroke-width="0.8"/>
+<text x="643.0" y="474.0" font-size="10.5" fill="#B45309" font-weight="700" text-anchor="middle" dominant-baseline="central">quarter 0</text>
+<text x="643.0" y="490.0" font-size="9.5" fill="#6b6b66" font-weight="400" text-anchor="middle" dominant-baseline="central">SFN 240</text>
+<rect x="710.0" y="460.0" width="126.0" height="40.0" rx="4" fill="#F2B880" stroke="#B45309" stroke-width="0.8"/>
+<text x="773.0" y="474.0" font-size="10.5" fill="#B45309" font-weight="700" text-anchor="middle" dominant-baseline="central">quarter 1</text>
+<text x="773.0" y="490.0" font-size="9.5" fill="#6b6b66" font-weight="400" text-anchor="middle" dominant-baseline="central">SFN 241</text>
+<rect x="840.0" y="460.0" width="126.0" height="40.0" rx="4" fill="#F8D9B5" stroke="#B45309" stroke-width="0.8"/>
+<text x="903.0" y="474.0" font-size="10.5" fill="#B45309" font-weight="700" text-anchor="middle" dominant-baseline="central">quarter 2</text>
+<text x="903.0" y="490.0" font-size="9.5" fill="#6b6b66" font-weight="400" text-anchor="middle" dominant-baseline="central">SFN 242</text>
+<rect x="970.0" y="460.0" width="126.0" height="40.0" rx="4" fill="#F2B880" stroke="#B45309" stroke-width="0.8"/>
+<text x="1033.0" y="474.0" font-size="10.5" fill="#B45309" font-weight="700" text-anchor="middle" dominant-baseline="central">quarter 3</text>
+<text x="1033.0" y="490.0" font-size="9.5" fill="#6b6b66" font-weight="400" text-anchor="middle" dominant-baseline="central">SFN 243</text>
+<text x="40.0" y="530.0" font-size="11.5" fill="#2b2b29" font-weight="400" text-anchor="start" dominant-baseline="central">I try 3 antenna counts × 4 positions in the cycle = 12 guesses on a single frame; only one passes the CRC.</text>
+<text x="40.0" y="545.5" font-size="11.5" fill="#2b2b29" font-weight="400" text-anchor="start" dominant-baseline="central">The MIB carries the top 8 of the 10 frame-number bits (59); my position in the cycle supplies the bottom 2 (0):</text>
+<text x="40.0" y="561.0" font-size="11.5" fill="#2b2b29" font-weight="400" text-anchor="start" dominant-baseline="central">SFN = 59 × 4 + 0 = 236. The MIB repeats unchanged for 40 ms, and only the frame number changes after that.</text>
+<text x="40.0" y="576.6" font-size="11.5" fill="#2b2b29" font-weight="400" text-anchor="start" dominant-baseline="central">Every MIB in my log decoded from 1 frame: at this signal level the 16-fold redundancy is far more than needed.</text>
+</svg>
