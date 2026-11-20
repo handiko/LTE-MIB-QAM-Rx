@@ -37,7 +37,7 @@ As always, some DSP and LTE words show up (OFDM, resource block, MIMO, precoding
 The files:
 
 - **lte_mib_qam.grc**: the flowgraph. The Python Module and both Python blocks are inside it.
-- **lte_mib_qam_explained.md**: the technical note.
+- **README.md**: the technical note.
 - **lte_pe_\*.svg**: the nine diagrams in this document. Keep them in the same folder.
 
 ---
