@@ -76,7 +76,7 @@ class lte_mib_qam(gr.top_block, Qt.QWidget):
         self.grid_floor = grid_floor = 0
         self.gain = gain = 30
         self.f_lte = f_lte = 930.0e6
-        self.chan_taps = chan_taps = firdes.low_pass(1.0, rtl_rate, 600e3, 300e3, window.WIN_HAMMING)
+        self.chan_taps = chan_taps = firdes.low_pass(1.0, rtl_rate, 600e3, 200e3, window.WIN_HAMMING)
         self.cfo_hz = cfo_hz = 0
 
         ##################################################
@@ -269,8 +269,8 @@ class lte_mib_qam(gr.top_block, Qt.QWidget):
             None
         )
 
-        self.gras.set_update_time(0.10)
-        self.gras.set_intensity_range(10, 45)
+        self.gras.set_update_time(0.02)
+        self.gras.set_intensity_range(10, 35)
         self.gras.enable_grid(False)
         self.gras.enable_axis_labels(True)
         self.gras.set_x_label("sub-carrier")
@@ -329,7 +329,7 @@ class lte_mib_qam(gr.top_block, Qt.QWidget):
             0, 0, 0, 0, 0]
         markers = [0, 0, 0, 0, 0,
             0, 0, 0, 0, 0]
-        alphas = [1.0, 1.0, 1.0, 1.0, 1.0,
+        alphas = [0.5, 1.0, 1.0, 1.0, 1.0,
             1.0, 1.0, 1.0, 1.0, 1.0]
 
         for i in range(1):
@@ -375,7 +375,7 @@ class lte_mib_qam(gr.top_block, Qt.QWidget):
             0, 0, 0, 0, 0]
         markers = [0, 0, 0, 0, 0,
             0, 0, 0, 0, 0]
-        alphas = [1.0, 1.0, 1.0, 1.0, 1.0,
+        alphas = [0.5, 1.0, 1.0, 1.0, 1.0,
             1.0, 1.0, 1.0, 1.0, 1.0]
 
         for i in range(1):
@@ -421,7 +421,7 @@ class lte_mib_qam(gr.top_block, Qt.QWidget):
             0, 0, 0, 0, 0]
         markers = [0, 0, 0, 0, 0,
             0, 0, 0, 0, 0]
-        alphas = [1.0, 1.0, 1.0, 1.0, 1.0,
+        alphas = [0.5, 1.0, 1.0, 1.0, 1.0,
             1.0, 1.0, 1.0, 1.0, 1.0]
 
         for i in range(1):
@@ -467,7 +467,7 @@ class lte_mib_qam(gr.top_block, Qt.QWidget):
             0, 0, 0, 0, 0]
         markers = [0, 0, 0, 0, 0,
             0, 0, 0, 0, 0]
-        alphas = [1.0, 1.0, 1.0, 1.0, 1.0,
+        alphas = [0.5, 1.0, 1.0, 1.0, 1.0,
             1.0, 1.0, 1.0, 1.0, 1.0]
 
         for i in range(1):
@@ -513,7 +513,7 @@ class lte_mib_qam(gr.top_block, Qt.QWidget):
             0, 0, 0, 0, 0]
         markers = [0, 0, 0, 0, 0,
             0, 0, 0, 0, 0]
-        alphas = [1.0, 1.0, 1.0, 1.0, 1.0,
+        alphas = [0.5, 1.0, 1.0, 1.0, 1.0,
             1.0, 1.0, 1.0, 1.0, 1.0]
 
         for i in range(1):
@@ -562,7 +562,7 @@ class lte_mib_qam(gr.top_block, Qt.QWidget):
             0, 0, 0, 0, 0]
         markers = [0, 0, 0, 0, 0,
             0, 0, 0, 0, 0]
-        alphas = [1.0, 1.0, 1.0, 1.0, 1.0,
+        alphas = [0.5, 1.0, 1.0, 1.0, 1.0,
             1.0, 1.0, 1.0, 1.0, 1.0]
 
         for i in range(1):
@@ -608,7 +608,7 @@ class lte_mib_qam(gr.top_block, Qt.QWidget):
             0, 0, 0, 0, 0]
         markers = [0, 0, 0, 0, 0,
             0, 0, 0, 0, 0]
-        alphas = [1.0, 1.0, 1.0, 1.0, 1.0,
+        alphas = [0.5, 1.0, 1.0, 1.0, 1.0,
             1.0, 1.0, 1.0, 1.0, 1.0]
 
         for i in range(1):
@@ -673,7 +673,7 @@ class lte_mib_qam(gr.top_block, Qt.QWidget):
 
     def set_rtl_rate(self, rtl_rate):
         self.rtl_rate = rtl_rate
-        self.set_chan_taps(firdes.low_pass(1.0, self.rtl_rate, 600e3, 300e3, window.WIN_HAMMING))
+        self.set_chan_taps(firdes.low_pass(1.0, self.rtl_rate, 600e3, 200e3, window.WIN_HAMMING))
         self.rtl.set_sample_rate(0, self.rtl_rate)
 
     def get_samp_rate(self):

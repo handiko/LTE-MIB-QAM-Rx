@@ -61,7 +61,7 @@ blocks:
   parameters:
     comment: passes the centre 72 sub-carriers (+-540 kHz); the rest of the carrier
       is cut before resampling
-    value: firdes.low_pass(1.0, rtl_rate, 600e3, 300e3, window.WIN_HAMMING)
+    value: firdes.low_pass(1.0, rtl_rate, 600e3, 200e3, window.WIN_HAMMING)
   states:
     bus_sink: false
     bus_source: false
@@ -180,7 +180,7 @@ blocks:
     bus_sink: false
     bus_source: false
     bus_structure: null
-    coordinate: [800, 420]
+    coordinate: [792, 420.0]
     rotation: 0
     state: enabled
 - name: cbch
@@ -188,7 +188,7 @@ blocks:
   parameters:
     affinity: ''
     alias: ''
-    alpha1: '1.0'
+    alpha1: '0.5'
     alpha10: '1.0'
     alpha2: '1.0'
     alpha3: '1.0'
@@ -280,7 +280,7 @@ blocks:
   parameters:
     affinity: ''
     alias: ''
-    alpha1: '1.0'
+    alpha1: '0.5'
     alpha10: '1.0'
     alpha2: '1.0'
     alpha3: '1.0'
@@ -385,7 +385,7 @@ blocks:
     bus_sink: false
     bus_source: false
     bus_structure: null
-    coordinate: [400, 420]
+    coordinate: [384, 420.0]
     rotation: 0
     state: enabled
 - name: coth
@@ -393,7 +393,7 @@ blocks:
   parameters:
     affinity: ''
     alias: ''
-    alpha1: '1.0'
+    alpha1: '0.5'
     alpha10: '1.0'
     alpha2: '1.0'
     alpha3: '1.0'
@@ -485,7 +485,7 @@ blocks:
   parameters:
     affinity: ''
     alias: ''
-    alpha1: '1.0'
+    alpha1: '0.5'
     alpha10: '1.0'
     alpha2: '1.0'
     alpha3: '1.0'
@@ -577,7 +577,7 @@ blocks:
   parameters:
     affinity: ''
     alias: ''
-    alpha1: '1.0'
+    alpha1: '0.5'
     alpha10: '1.0'
     alpha2: '1.0'
     alpha3: '1.0'
@@ -669,7 +669,7 @@ blocks:
   parameters:
     affinity: ''
     alias: ''
-    alpha1: '1.0'
+    alpha1: '0.5'
     alpha10: '1.0'
     alpha2: '1.0'
     alpha3: '1.0'
@@ -761,7 +761,7 @@ blocks:
   parameters:
     affinity: ''
     alias: ''
-    alpha1: '1.0'
+    alpha1: '0.5'
     alpha10: '1.0'
     alpha2: '1.0'
     alpha3: '1.0'
@@ -1050,14 +1050,14 @@ blocks:
     offset: '[]'
     samp_rate: 73 * 1400
     type: float
-    update_time: '0.10'
+    update_time: '0.02'
     x_end_value: '37.0'
     x_label: '"sub-carrier"'
     x_start_value: '-36.0'
     y_end_value: '280.0'
     y_label: '"OFDM symbol"'
     y_start_value: '0.0'
-    zmax: '45'
+    zmax: '35'
     zmin: '10'
   states:
     bus_sink: false
@@ -1818,7 +1818,7 @@ blocks:
     bus_sink: false
     bus_source: false
     bus_structure: null
-    coordinate: [400, 560]
+    coordinate: [296, 600.0]
     rotation: 0
     state: disabled
 - name: rs
@@ -1838,7 +1838,7 @@ blocks:
     bus_sink: false
     bus_source: false
     bus_structure: null
-    coordinate: [600, 412]
+    coordinate: [608, 428.0]
     rotation: 0
     state: enabled
 - name: rtl
