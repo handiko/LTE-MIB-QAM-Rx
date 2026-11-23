@@ -61,7 +61,7 @@ blocks:
   parameters:
     comment: passes the centre 72 sub-carriers (+-540 kHz); the rest of the carrier
       is cut before resampling
-    value: firdes.low_pass(1.0, rtl_rate, 600e3, 200e3, window.WIN_HAMMING)
+    value: firdes.low_pass(1.0, rtl_rate, 600e3, 300e3, window.WIN_HAMMING)
   states:
     bus_sink: false
     bus_source: false
@@ -180,7 +180,7 @@ blocks:
     bus_sink: false
     bus_source: false
     bus_structure: null
-    coordinate: [792, 420.0]
+    coordinate: [800, 420]
     rotation: 0
     state: enabled
 - name: cbch
@@ -188,7 +188,7 @@ blocks:
   parameters:
     affinity: ''
     alias: ''
-    alpha1: '0.5'
+    alpha1: '1.0'
     alpha10: '1.0'
     alpha2: '1.0'
     alpha3: '1.0'
@@ -280,7 +280,7 @@ blocks:
   parameters:
     affinity: ''
     alias: ''
-    alpha1: '0.5'
+    alpha1: '1.0'
     alpha10: '1.0'
     alpha2: '1.0'
     alpha3: '1.0'
@@ -385,7 +385,7 @@ blocks:
     bus_sink: false
     bus_source: false
     bus_structure: null
-    coordinate: [384, 420.0]
+    coordinate: [400, 420]
     rotation: 0
     state: enabled
 - name: coth
@@ -393,7 +393,7 @@ blocks:
   parameters:
     affinity: ''
     alias: ''
-    alpha1: '0.5'
+    alpha1: '1.0'
     alpha10: '1.0'
     alpha2: '1.0'
     alpha3: '1.0'
@@ -485,7 +485,7 @@ blocks:
   parameters:
     affinity: ''
     alias: ''
-    alpha1: '0.5'
+    alpha1: '1.0'
     alpha10: '1.0'
     alpha2: '1.0'
     alpha3: '1.0'
@@ -577,7 +577,7 @@ blocks:
   parameters:
     affinity: ''
     alias: ''
-    alpha1: '0.5'
+    alpha1: '1.0'
     alpha10: '1.0'
     alpha2: '1.0'
     alpha3: '1.0'
@@ -669,7 +669,7 @@ blocks:
   parameters:
     affinity: ''
     alias: ''
-    alpha1: '0.5'
+    alpha1: '1.0'
     alpha10: '1.0'
     alpha2: '1.0'
     alpha3: '1.0'
@@ -761,7 +761,7 @@ blocks:
   parameters:
     affinity: ''
     alias: ''
-    alpha1: '0.5'
+    alpha1: '1.0'
     alpha10: '1.0'
     alpha2: '1.0'
     alpha3: '1.0'
@@ -1043,20 +1043,20 @@ blocks:
     label8: ''
     label9: ''
     mult: '[]'
-    name: '"Resource grid: 73 bins x 280 symbols (2 frames every 0.2 s)"'
+    name: '"Resource grid: 73 bins x 280 symbols (2 consecutive frames, sf 0 at top)"'
     ncols: '73'
     nconnections: '1'
     nrows: '280'
     offset: '[]'
-    samp_rate: 73 * 1400
-    type: float
-    update_time: '0.02'
+    samp_rate: '1'
+    type: msg_float
+    update_time: '0.05'
     x_end_value: '37.0'
     x_label: '"sub-carrier"'
     x_start_value: '-36.0'
-    y_end_value: '280.0'
+    y_end_value: '0.0'
     y_label: '"OFDM symbol"'
-    y_start_value: '0.0'
+    y_start_value: '280.0'
     zmax: '35'
     zmin: '10'
   states:
@@ -1064,6 +1064,43 @@ blocks:
     bus_source: false
     bus_structure: null
     coordinate: [2180, 500]
+    rotation: 0
+    state: enabled
+- name: gs2t
+  id: blocks_stream_to_tagged_stream
+  parameters:
+    affinity: ''
+    alias: ''
+    comment: one packet = the 2 kept frames (280 symbols x 73 bins)
+    len_tag_key: '"packet_len"'
+    maxoutbuf: '0'
+    minoutbuf: '65536'
+    packet_len: 280 * 73
+    type: float
+    vlen: '1'
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [2180, 600]
+    rotation: 0
+    state: enabled
+- name: gt2p
+  id: pdu_tagged_stream_to_pdu
+  parameters:
+    affinity: ''
+    alias: ''
+    comment: 'whole picture as ONE message: a stream-fed Time Raster draws only one
+      row per update period'
+    maxoutbuf: '0'
+    minoutbuf: '0'
+    tag: packet_len
+    type: float
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [2380, 600]
     rotation: 0
     state: enabled
 - name: keep73
@@ -1766,7 +1803,7 @@ blocks:
     offset: '[]'
     samp_rate: '1000'
     type: float
-    update_time: '0.10'
+    update_time: '0.04'
     x_end_value: '10.0'
     x_label: '"subframe"'
     x_start_value: '0.0'
@@ -1818,7 +1855,7 @@ blocks:
     bus_sink: false
     bus_source: false
     bus_structure: null
-    coordinate: [296, 600.0]
+    coordinate: [400, 560]
     rotation: 0
     state: disabled
 - name: rs
@@ -1838,7 +1875,7 @@ blocks:
     bus_sink: false
     bus_source: false
     bus_structure: null
-    coordinate: [608, 428.0]
+    coordinate: [600, 412]
     rotation: 0
     state: enabled
 - name: rtl
@@ -1862,7 +1899,7 @@ blocks:
     bus_sink: false
     bus_source: false
     bus_structure: null
-    coordinate: [48, 448.0]
+    coordinate: [8, 400]
     rotation: 0
     state: enabled
 - name: s2v
@@ -2086,9 +2123,11 @@ connections:
 - [dec, sync_ctrl, sync, ctrl]
 - [dec, text, mdbg, print]
 - [fsrc, '0', thr, '0']
-- [gdb, '0', gras, '0']
+- [gdb, '0', gs2t, '0']
 - [gdec, '0', gmag, '0']
 - [gmag, '0', gdb, '0']
+- [gs2t, '0', gt2p, '0']
+- [gt2p, pdus, gras, in]
 - [keep73, '0', gdec, '0']
 - [keep73, '0', s2v, '0']
 - [m2str, '0', mras, '0']

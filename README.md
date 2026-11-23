@@ -193,7 +193,13 @@ Four stock blocks turn each 128-sample symbol into numbers per sub-carrier:
 1. **FFT**, 128 points, with shift: 128 bins, 15 kHz apart, DC in the middle (bin 64).
 2. **Vector to Stream → Keep M in N** (keep 73 of 128, offset 28) **→ Stream to Vector**: bins 28 to 100, which are 36 sub-carriers, the DC bin, and 36 sub-carriers. The decoder drops the DC bin.
 
-A branch of the same stream feeds the **resource-grid display**: another Keep M in N (2 frames out of every 20, so the display doesn't eat the CPU), magnitude squared, dB, then Stream to Tagged Stream and Tagged Stream to PDU, so each pair of frames reaches the Time Raster as **one message**. Part 14 explains why that last step matters.
+A branch of the same stream feeds the **resource-grid display**, all stock blocks:
+
+1. another Keep M in N, passing 2 frames out of every 20 so the display doesn't eat the CPU;
+2. magnitude squared, then dB;
+3. Stream to Tagged Stream and Tagged Stream to PDU, so each pair of frames reaches the Time Raster as **one message**.
+
+Part 14 explains why that last step matters.
 
 ---
 
@@ -315,13 +321,19 @@ To save CPU, the classifier runs on every 8th frame (on the same frames as the M
 
 ## Part 13: what the screens show
 
-**PBCH constellation:** four tight dots, the MIB's QPSK after transmit-diversity combining. If these are clean, sync, channel estimation and the two-antenna maths are all working.
+The screens I describe from here on come from an evening session with the same flowgraph (18:37, gain 28.3 dB), when the cell was much busier than during the early-morning run whose log fills Parts 16 and 17.
+
+**PBCH constellation:** four tight clusters, the MIB's QPSK after transmit-diversity combining. If these are clean, sync, channel estimation and the two-antenna maths are all working.
 
 **Control region:** four groups that smear outward along lines through the centre. That smear is in amplitude, not phase: the tower sends different control messages at different power levels (more power for a phone far away). It's normal.
 
-**PDSCH: QPSK, 16-QAM, 64-QAM:** the grids, each filled only by blocks the classifier put there. In my run 16-QAM shows clear clusters and 64-QAM a visible 8 × 8 grid, fuzzier, as expected at about 23 dB.
+**PDSCH: QPSK, 16-QAM, 64-QAM:** the grids, each filled only by blocks the classifier put there:
 
-**PDSCH: 256-QAM:** mostly empty; once in a while a handful of blocks above 28 dB.
+- **QPSK** is the busiest plot in the evening: four big, round clusters. They're wider than the PBCH's, so these users are served at a lower signal quality, typically phones indoors or far away (medium confidence).
+- **16-QAM** shows sixteen clear clusters.
+- **64-QAM** shows the 8 × 8 grid, fuzzier, as expected at about 23 dB.
+
+**PDSCH: 256-QAM:** empty that evening. In the morning run, a handful of blocks above 28 dB turned up now and then.
 
 **Unresolved:** a round cloud, mostly rank-2 transmissions.
 
@@ -343,14 +355,13 @@ The resource-grid raster is the closest thing I have to looking straight at the 
 - **one row = one OFDM symbol** (66.7 µs); 14 rows make a 1 ms subframe, and the display stacks **280 rows = 2 consecutive frames**;
 - **darkness = power**, on a 10 to 45 dB scale: black is strong, white is (almost) nothing.
 
-To save CPU, a stock Keep M in N block passes only 2 frames out of every 20 to this display. Every 0.2 s it shows a fresh pair of frames, with subframe 0 at the top; it's a series of snapshots, not a continuous scroll.
+To save CPU, a stock Keep M in N block passes only 2 frames out of every 20 to this display. Every 0.2 s it shows a fresh pair of frames, with subframe 0 at the top. It's a series of 20 ms snapshots, not a continuous scroll: the 180 ms between two pictures are never shown.
 
-**A correction: what the first version really showed.** In my first run the raster got a plain sample stream, and I assumed it drew every row it received. It doesn't. GNU Radio's Time Raster sink, fed a stream, draws **one row per update period** (0.1 s) and throws the rest away. Its source code (`time_raster_sink_f_impl.cc`) posts a row to the screen only when the update timer has run out. So each of the 280 rows was a single OFDM symbol picked almost at random, about 0.1 s after the previous one: 28 seconds of unrelated symbols stacked on top of each other. That's why:
+### Why the raster gets messages, not a stream
 
-- the CRS sub-carriers looked like **solid black columns** instead of dashes. A randomly picked symbol is dark on a CRS sub-carrier 6 times in 14 (CRS in symbols 0, 4, 7, 11, plus control in 0–2), and on other sub-carriers only 3 times in 14. Stack many random picks and the CRS columns come out much darker, with no dash pattern left;
-- the **PSS, SSS and PBCH rows were missing**: only 6 of every 140 symbols are sync or PBCH symbols, so they turned up as the odd stray row.
+GNU Radio's Time Raster sink has a trap. Fed an ordinary sample stream, it draws **one row per update period** (0.1 s) and throws the rest away. Its source code (`time_raster_sink_f_impl.cc`) sends a row to the screen only when the update timer has run out. A stream-fed raster would therefore stack single symbols picked almost at random, 0.1 s apart. The CRS sub-carriers would come out as solid black columns, and the PSS, SSS and PBCH rows would almost never appear.
 
-The Keep M in N block was fine: it delivers 2 consecutive frames, correctly aligned. The fix keeps it and changes how the raster is fed. A Time Raster with a **message** input (`msg_float`) draws every row of a message at once and sizes itself to the message. So two stock blocks now pack each 280 × 73 block into one PDU before the raster. The picture is now 280 consecutive OFDM symbols, as the axis says.
+With a **message** input (`msg_float`), the same sink draws every row of a message at once and sizes itself to the message. So Stream to Tagged Stream cuts the stream into packets of 280 × 73 values, Tagged Stream to PDU turns each packet into one message, and the raster draws the whole pair of frames in one go. It's three stock blocks, and the picture really is 280 consecutive OFDM symbols. The same rule is why the modulation-map raster below has an update period of 0.04 s: shorter than its 80 ms between rows, so no row is dropped.
 
 ### The patterns
 
@@ -376,7 +387,17 @@ If these bands land at regular 14-row spacing, the frame alignment is right.
 
 **Different shades of grey between rectangles:** the tower doesn't send every user at the same power, and with precoding the two antennas' signals add up differently at my antenna for different users. A darker rectangle isn't necessarily a "better" user.
 
-In your first screenshot (the old version, rows about 0.1 s apart), the left third (about −36 to −16) is full of grainy grey: over those 28 seconds the lower resource blocks were busy far more often than the upper ones.
+### My evening screenshot
+
+The rows and sub-carriers below are read off the axes (±2 rows):
+
+- **Almost everything is dark and grainy.** In those two frames the middle six resource blocks carried data in nearly every subframe: an evening cell, busy.
+- **The white DC column** runs straight down the middle, as it should.
+- **Two white strips with short black islands in them.** These are empty resource blocks, and the islands are the CRS that remain when nothing else is sent.
+  - Rows 101–111 are the data part of subframe 7 in the first frame. That strip runs from sub-carrier −12 to +36: resource blocks 2 to 5 were empty, and only the lowest two carried data.
+  - Rows 241–251 are subframe 7 of the second frame. That strip runs from −36 to +24: blocks 0 to 4 were empty, and only the top one carried data.
+  - Both strips fall in subframe 7, 10 ms apart. From a single picture I can't tell whether that's a scheduling pattern or a coincidence (low confidence either way). A few more snapshots would show it.
+- **The control rows and the PSS/SSS/PBCH rows hardly stand out here.** On a busy cell the data around them is just as strong, so a band of control symbols looks much like a band of data. They're clearest on a quiet cell, as in the sketch in Fig. 9, or with a tighter intensity range.
 
 ### What it means to the receiver
 
@@ -396,7 +417,7 @@ It's also a raw view of the cell's load before any decoding: count the grey rect
 
 The modulation map is the decoder's **verdict**: one coloured cell per resource block per subframe, the same blocks that feed the four QAM plots:
 
-- **one row = one classified frame.** The classifier runs on every 8th frame, so rows are **80 ms apart**, and 200 rows cover the last 16 seconds. (The same Time Raster rule applies here: in the first version, with a 0.1 s update period, only every second classified frame was drawn, so rows were really 160 ms apart. The update period is now 0.04 s, shorter than 80 ms, so every row is drawn.);
+- **one row = one classified frame.** The classifier runs on every 8th frame, so rows are **80 ms apart**, and 200 rows cover the last 16 seconds;
 - **70 columns = 10 subframes × 7 resource-block slots.** The x-axis numbers 0 to 10 are subframe numbers; each unit holds 7 narrow columns;
 - **colour = the class:**
 
@@ -415,13 +436,20 @@ The modulation map is the decoder's **verdict**: one coloured cell per resource 
 
 **Teal background: idle resource blocks.** Most of the time the middle six blocks are empty. In my run they carried data only about a fifth of the time; this was early in the morning.
 
-**Horizontal bands of colour lasting many rows: a burst of traffic.** When dozens of consecutive rows fill with white, orange and green, one or more phones are moving a lot of data for seconds at a time: a download, a video, an app update. In your first screenshot, rows 100–150 hold such a band, mostly **white** (two-layer MIMO to a phone with a good signal) with **orange** 64-QAM cells in between. With that version's 160 ms row spacing, that's 50 rows × 160 ms = **about 8 seconds** of sustained traffic.
+**Horizontal bands of colour lasting many rows: a burst of traffic.** When dozens of consecutive rows fill with colour, one or more phones are moving a lot of data for seconds at a time: a download, a video, an app update. In the early morning that's an occasional event. In my evening screenshot the whole 16 seconds is one long band.
 
 **A whole row in one colour across all six blocks of a subframe:** one user got all the middle resource blocks for that millisecond. Colours that change from one subframe to the next within a row are the scheduler switching users every millisecond.
 
 **Isolated cyan or green cells:** short transmissions: a paging message, a small packet, a chat notification, a phone at the cell edge being served cautiously in QPSK.
 
 **Columns that stay white for many rows on one resource block:** if one position keeps coming out unresolved while its neighbours resolve, that block may be hit by interference or a deep fade at my antenna. It's worth comparing with the resource-grid raster.
+
+### My evening screenshot
+
+- **Nearly every row is full.** Over the 16 seconds on screen, the middle blocks were busy most of the time, a long way from the morning run's 22 %.
+- **Cyan dominates, then white.** Most data in the middle went out as QPSK, with plenty of two-layer (unresolved) blocks and only scattered green and orange. That matches the constellations: many users served cautiously, few near enough for 64-QAM. Evening traffic is more mixed (more phones, more of them indoors), so the scheduler picks robust modulations more often (low confidence: it's a guess from one screenshot).
+- **The thick teal columns** are the unused 7th slot of each subframe, now easy to spot because everything around them is coloured.
+- **A teal block in subframes 7 to 9, about rows 60 to 80:** those resource blocks were idle for about 1.6 s (20 rows × 80 ms) while the first half of each frame stayed busy.
 
 ### What it means to the receiver
 
@@ -609,6 +637,8 @@ There's a lot of room for improvement!
 - **Log the PSS metric around each loss** to find out what knocks it out.
 - **Fix the half-frame wrap after re-syncs** (the quirk above).
 - **Hide the always-empty 7th column** for even-bandwidth carriers.
+- **Contrast sliders for the resource-grid raster**, so the control and PSS/SSS/PBCH rows stand out on a busy cell too.
+- **A labelled resource grid** next to the raw one: every square coloured by what the decoder knows it is (CRS port 0/1, PSS, SSS, PBCH, control, data, empty). Made for showing LTE to other people.
 - **Track which PMI and modulation follow each other over time**: one phone's channel reports, seen from outside.
 - **A turbo decoder,** to try SIB1 when it happens to land in the middle.
 - **Two RTL-SDRs sharing one clock** (a known modification) for two receive antennas: then rank-2 blocks become separable too.
