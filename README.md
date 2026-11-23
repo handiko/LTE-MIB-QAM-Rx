@@ -37,8 +37,8 @@ As always, some DSP and LTE words show up (OFDM, resource block, MIMO, precoding
 The files:
 
 - **lte_mib_qam.grc**: the flowgraph. The Python Module and both Python blocks are inside it.
-- **README.md**: the technical note.
-- **lte_pe_\*.svg**: the nine diagrams in this document. Keep them in the same folder.
+- **lte_mib_qam_explained.md**: the technical note.
+- **lte_fig_\*.svg**: the nine diagrams in this document. Keep them in the same folder.
 
 ---
 
@@ -48,9 +48,9 @@ Same rule as always:
 
 > Put each operation in a stock block if one exists. Use an Embedded Python Block (EPB) only for what GNU Radio cannot do natively.
 
-![The whole receiver: RTL-SDR, stock front end and OFDM blocks, the Sync and Decoder Python blocks, the displays, and the message loop from the decoder back to the sync block](lte_pe_big_picture.svg)
+![The whole receiver: RTL-SDR, stock front end and OFDM blocks, the Sync and Decoder Python blocks, the displays, and the message loop from the decoder back to the sync block](lte_fig_big_picture.svg)
 
-Blue is hardware, green boxes are stock blocks, coral ones are my two Python blocks, grey ones are displays, and violet is the shared Python Module. Solid arrows carry samples; dashed arrows carry messages.
+Plain boxes are stock GNU Radio blocks, double-outlined boxes are my two Python blocks, and boxes with a small screen icon are displays. Where one GRC block does several DSP steps, a dashed outline groups them under its GRC name: the Frequency Xlating FFT Filter is a mixer plus a low-pass filter, and the Rational Resampler is ↑4, a filter, then ↓5. Solid arrows carry samples; a slash with a number marks a vector (128 FFT bins, 73 kept bins). Dashed arrows with open heads carry messages.
 
 Stock blocks tune, filter, resample, keep the level steady, run the FFT, pick out the middle 73 FFT bins and draw everything. The two Python blocks do what no stock block can:
 
@@ -63,7 +63,7 @@ One thing here is new compared with my NB-IoT flowgraph: a **dashed arrow runnin
 
 ## Part 1: the carrier, and the slice I can see
 
-![A 10 MHz LTE carrier of 50 resource blocks, the ±1.2 MHz an RTL-SDR captures, and the ±540 kHz the receiver keeps](lte_pe_carrier.svg)
+![A 10 MHz LTE carrier of 50 resource blocks, the ±1.2 MHz an RTL-SDR captures, and the ±540 kHz the receiver keeps](lte_fig_carrier.svg)
 
 ### A 10 MHz carrier
 
@@ -105,7 +105,7 @@ One thing is simpler than in NB-IoT: LTE's sub-carriers sit exactly on the FFT b
 
 ## Part 3: one frame, square by square
 
-![One 10 ms frame of cell 389's centre 72 sub-carriers: control region, CRS for two antenna ports, PSS, SSS, PBCH and the PDSCH area](lte_pe_grid.svg)
+![One 10 ms frame of cell 389's centre 72 sub-carriers: control region, CRS for two antenna ports, PSS, SSS, PBCH and the PDSCH area](lte_fig_grid.svg)
 
 A frame of the middle 72 sub-carriers is 140 symbols × 72 sub-carriers = **10,080 resource elements** (one sub-carrier for one symbol; one square in the picture). Each kind of square has a job:
 
@@ -140,7 +140,7 @@ Why capture at 2.4 MS/s and resample, instead of asking the dongle for 1.92 MS/s
 
 ## Part 5: Python block 1, the Sync
 
-![The PSS correlator spiking every 5 ms, how PSS and SSS give the cell ID, and the 5 ms grid shift requested by the decoder](lte_pe_sync.svg)
+![The PSS correlator spiking every 5 ms, how PSS and SSS give the cell ID, and the 5 ms grid shift requested by the decoder](lte_fig_sync.svg)
 
 ### Finding the beat
 
@@ -201,7 +201,7 @@ A branch of the same stream feeds the **resource-grid display**: another Keep M 
 
 Every number coming out of the FFT has been rotated and scaled by the radio path. The cell has **two transmit antennas** (the MIB says so, Part 9), and their signals reach my one antenna by two different paths. So I need **two channel estimates**, one per antenna port.
 
-The **CRS** make that possible. Each antenna port sends its reference signals on its own squares (red and purple in the frame picture), and stays silent on the other port's squares. Their values come from a Gold sequence seeded by the cell ID and the slot number, so once I know PCI 389 I know exactly what was sent. Received ÷ sent = the channel, for that antenna, at that square.
+The **CRS** make that possible. Each antenna port sends its reference signals on its own squares (red for port 0, blue for port 1 in the frame picture), and stays silent on the other port's squares. Their values come from a Gold sequence seeded by the cell ID and the slot number, so once I know PCI 389 I know exactly what was sent. Received ÷ sent = the channel, for that antenna, at that square.
 
 For every frame and each port, the decoder:
 
@@ -215,7 +215,7 @@ For every frame and each port, the decoder:
 
 ## Part 9: the MIB, and how I read it from one frame
 
-![The 24 MIB bits with their values, the coding chain, the CRC mask that reveals the antenna count, and the 40 ms PBCH cycle](lte_pe_mib.svg)
+![The 24 MIB bits with their values, the coding chain, the CRC mask that reveals the antenna count, and the 40 ms PBCH cycle](lte_fig_mib.svg)
 
 The **MIB** (master information block) is 24 bits. It's the first thing any phone reads, and it's the only thing LTE broadcasts in the middle 72 sub-carriers that isn't sync or reference. It's protected heavily:
 
@@ -271,7 +271,7 @@ Between re-syncs the decoder re-reads the MIB every 4 frames. It prints it again
 
 ## Part 11: two antennas, and what one antenna can untangle
 
-![Four ways a two-antenna LTE cell sends data, and whether a single receive antenna can separate them](lte_pe_mimo.svg)
+![Four ways a two-antenna LTE cell sends data, and whether a single receive antenna can separate them](lte_fig_mimo.svg)
 
 The cell's two antennas can send data in different ways, chosen per user and per millisecond. The scheduler announces its choice in the control channel, which I can't fully see. So for every resource block the decoder **tries every possibility** and keeps the one that produces a clean constellation:
 
@@ -284,7 +284,7 @@ The cell's two antennas can send data in different ways, chosen per user and per
 
 ## Part 12: sorting each resource block by modulation
 
-![QPSK, 16, 64 and 256-QAM grids, and the steps of the classifier](lte_pe_classify.svg)
+![QPSK, 16, 64 and 256-QAM grids, and the steps of the classifier](lte_fig_classify.svg)
 
 LTE chooses the modulation per user from how good that user's signal is:
 
@@ -333,7 +333,7 @@ To save CPU, the classifier runs on every 8th frame (on the same frames as the M
 
 ## Part 14: reading the resource-grid raster
 
-![How to read the resource-grid raster (top) and the modulation-map raster (bottom), with the patterns explained](lte_pe_rasters.svg)
+![How to read the resource-grid raster (top) and the modulation-map raster (bottom), with the patterns explained](lte_fig_rasters.svg)
 
 ### What it is
 
@@ -534,7 +534,7 @@ GRC reports the program's exit code. 1 instead of 0 means Python ended with an e
 
 ## Part 17: the run in numbers
 
-![CFO over 8 minutes with the re-syncs, MER per modulation for every report, and the modulation mix per report](lte_pe_results.svg)
+![CFO over 8 minutes with the re-syncs, MER per modulation for every report, and the modulation mix per report](lte_fig_results.svg)
 
 | What | Result |
 |---|---|
