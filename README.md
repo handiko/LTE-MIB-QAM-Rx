@@ -193,7 +193,7 @@ Four stock blocks turn each 128-sample symbol into numbers per sub-carrier:
 1. **FFT**, 128 points, with shift: 128 bins, 15 kHz apart, DC in the middle (bin 64).
 2. **Vector to Stream → Keep M in N** (keep 73 of 128, offset 28) **→ Stream to Vector**: bins 28 to 100, which are 36 sub-carriers, the DC bin, and 36 sub-carriers. The decoder drops the DC bin.
 
-A branch of the same stream feeds the **resource-grid display**: another Keep M in N (2 frames out of every 20, so the display doesn't eat the CPU), magnitude squared, dB, and a Time Raster.
+A branch of the same stream feeds the **resource-grid display**: another Keep M in N (2 frames out of every 20, so the display doesn't eat the CPU), magnitude squared, dB, then Stream to Tagged Stream and Tagged Stream to PDU, so each pair of frames reaches the Time Raster as **one message**. Part 14 explains why that last step matters.
 
 ---
 
@@ -343,11 +343,18 @@ The resource-grid raster is the closest thing I have to looking straight at the 
 - **one row = one OFDM symbol** (66.7 µs); 14 rows make a 1 ms subframe, and the display stacks **280 rows = 2 consecutive frames**;
 - **darkness = power**, on a 10 to 45 dB scale: black is strong, white is (almost) nothing.
 
-To save CPU, a stock Keep M in N block passes only 2 frames out of every 20 to this display. Every 0.2 s it shows a fresh pair of frames; it's a series of snapshots, not a continuous scroll. (In the first version the y-axis numbers ran from 0 to about 18 and meant nothing; they now count OFDM symbols, 0 to 280.)
+To save CPU, a stock Keep M in N block passes only 2 frames out of every 20 to this display. Every 0.2 s it shows a fresh pair of frames, with subframe 0 at the top; it's a series of snapshots, not a continuous scroll.
+
+**A correction: what the first version really showed.** In my first run the raster got a plain sample stream, and I assumed it drew every row it received. It doesn't. GNU Radio's Time Raster sink, fed a stream, draws **one row per update period** (0.1 s) and throws the rest away. Its source code (`time_raster_sink_f_impl.cc`) posts a row to the screen only when the update timer has run out. So each of the 280 rows was a single OFDM symbol picked almost at random, about 0.1 s after the previous one: 28 seconds of unrelated symbols stacked on top of each other. That's why:
+
+- the CRS sub-carriers looked like **solid black columns** instead of dashes. A randomly picked symbol is dark on a CRS sub-carrier 6 times in 14 (CRS in symbols 0, 4, 7, 11, plus control in 0–2), and on other sub-carriers only 3 times in 14. Stack many random picks and the CRS columns come out much darker, with no dash pattern left;
+- the **PSS, SSS and PBCH rows were missing**: only 6 of every 140 symbols are sync or PBCH symbols, so they turned up as the odd stray row.
+
+The Keep M in N block was fine: it delivers 2 consecutive frames, correctly aligned. The fix keeps it and changes how the raster is fed. A Time Raster with a **message** input (`msg_float`) draws every row of a message at once and sizes itself to the message. So two stock blocks now pack each 280 × 73 block into one PDU before the raster. The picture is now 280 consecutive OFDM symbols, as the axis says.
 
 ### The patterns
 
-**Black vertical lines: the reference signals (CRS).** The tower sends its CRS whether or not anyone is being served. Cell 389 has two antenna ports, and together they occupy **every third sub-carrier** in symbols 0, 4, 7 and 11 of every subframe. That's 4 rows in 14, always on the same sub-carriers, so in a 280-row picture squeezed into a few hundred pixels the dashes merge into **straight vertical lines**, evenly spaced, 3 bins apart. They're my receiver's health check:
+**Dashed vertical lines: the reference signals (CRS).** The tower sends its CRS whether or not anyone is being served. Cell 389 has two antenna ports, and together they occupy **every third sub-carrier** in symbols 0, 4, 7 and 11 of every subframe. That's 4 rows in 14, always on the same sub-carriers, so they form **columns of short black islands**, evenly spaced, 3 bins apart. On a small window they can blur into near-continuous lines. They're my receiver's health check:
 
 - **straight and sharp:** timing and frequency are locked;
 - **fading out:** too much frequency offset makes symbols leak into each other, and the lines would smear first;
@@ -369,13 +376,13 @@ If these bands land at regular 14-row spacing, the frame alignment is right.
 
 **Different shades of grey between rectangles:** the tower doesn't send every user at the same power, and with precoding the two antennas' signals add up differently at my antenna for different users. A darker rectangle isn't necessarily a "better" user.
 
-In your screenshot, the left third (about −36 to −16) is full of grainy grey: a user's data was sitting in the lower resource blocks in those frames. The right half is mostly white with clean CRS lines: idle at that moment.
+In your first screenshot (the old version, rows about 0.1 s apart), the left third (about −36 to −16) is full of grainy grey: over those 28 seconds the lower resource blocks were busy far more often than the upper ones.
 
 ### What it means to the receiver
 
 This display checks the receiver itself, not the cell:
 
-- **regular vertical lines, a white DC column and full-width bands at a fixed spacing:** sync, frequency and frame timing are all right, and every later stage is working on correctly aligned squares;
+- **regular dashed columns, a white DC column and full-width bands at a fixed spacing:** sync, frequency and frame timing are all right, and every later stage is working on correctly aligned squares;
 - **a thin dark vertical line that isn't on the CRS spacing:** a continuous interfering carrier;
 - **the whole picture dark and blotchy:** the dongle is overloaded; lower the gain.
 
@@ -389,7 +396,7 @@ It's also a raw view of the cell's load before any decoding: count the grey rect
 
 The modulation map is the decoder's **verdict**: one coloured cell per resource block per subframe, the same blocks that feed the four QAM plots:
 
-- **one row = one classified frame.** The classifier runs on every 8th frame, so rows are **80 ms apart**, and 200 rows cover the last 16 seconds;
+- **one row = one classified frame.** The classifier runs on every 8th frame, so rows are **80 ms apart**, and 200 rows cover the last 16 seconds. (The same Time Raster rule applies here: in the first version, with a 0.1 s update period, only every second classified frame was drawn, so rows were really 160 ms apart. The update period is now 0.04 s, shorter than 80 ms, so every row is drawn.);
 - **70 columns = 10 subframes × 7 resource-block slots.** The x-axis numbers 0 to 10 are subframe numbers; each unit holds 7 narrow columns;
 - **colour = the class:**
 
@@ -408,7 +415,7 @@ The modulation map is the decoder's **verdict**: one coloured cell per resource 
 
 **Teal background: idle resource blocks.** Most of the time the middle six blocks are empty. In my run they carried data only about a fifth of the time; this was early in the morning.
 
-**Horizontal bands of colour lasting many rows: a burst of traffic.** When dozens of consecutive rows fill with white, orange and green, one or more phones are moving a lot of data for seconds at a time: a download, a video, an app update. In your screenshot, rows 100–150 hold such a band, mostly **white** (two-layer MIMO to a phone with a good signal) with **orange** 64-QAM cells in between. That's 50 rows × 80 ms = **4 seconds** of sustained traffic.
+**Horizontal bands of colour lasting many rows: a burst of traffic.** When dozens of consecutive rows fill with white, orange and green, one or more phones are moving a lot of data for seconds at a time: a download, a video, an app update. In your first screenshot, rows 100–150 hold such a band, mostly **white** (two-layer MIMO to a phone with a good signal) with **orange** 64-QAM cells in between. With that version's 160 ms row spacing, that's 50 rows × 160 ms = **about 8 seconds** of sustained traffic.
 
 **A whole row in one colour across all six blocks of a subframe:** one user got all the middle resource blocks for that millisecond. Colours that change from one subframe to the next within a row are the scheduler switching users every millisecond.
 
