@@ -188,7 +188,7 @@ blocks:
   parameters:
     affinity: ''
     alias: ''
-    alpha1: '1.0'
+    alpha1: '0.5'
     alpha10: '1.0'
     alpha2: '1.0'
     alpha3: '1.0'
@@ -280,7 +280,7 @@ blocks:
   parameters:
     affinity: ''
     alias: ''
-    alpha1: '1.0'
+    alpha1: '0.5'
     alpha10: '1.0'
     alpha2: '1.0'
     alpha3: '1.0'
@@ -393,7 +393,7 @@ blocks:
   parameters:
     affinity: ''
     alias: ''
-    alpha1: '1.0'
+    alpha1: '0.5'
     alpha10: '1.0'
     alpha2: '1.0'
     alpha3: '1.0'
@@ -485,7 +485,7 @@ blocks:
   parameters:
     affinity: ''
     alias: ''
-    alpha1: '1.0'
+    alpha1: '0.5'
     alpha10: '1.0'
     alpha2: '1.0'
     alpha3: '1.0'
@@ -577,7 +577,7 @@ blocks:
   parameters:
     affinity: ''
     alias: ''
-    alpha1: '1.0'
+    alpha1: '0.5'
     alpha10: '1.0'
     alpha2: '1.0'
     alpha3: '1.0'
@@ -669,7 +669,7 @@ blocks:
   parameters:
     affinity: ''
     alias: ''
-    alpha1: '1.0'
+    alpha1: '0.5'
     alpha10: '1.0'
     alpha2: '1.0'
     alpha3: '1.0'
@@ -761,7 +761,7 @@ blocks:
   parameters:
     affinity: ''
     alias: ''
-    alpha1: '1.0'
+    alpha1: '0.5'
     alpha10: '1.0'
     alpha2: '1.0'
     alpha3: '1.0'
@@ -1050,7 +1050,7 @@ blocks:
     offset: '[]'
     samp_rate: '1'
     type: msg_float
-    update_time: '0.05'
+    update_time: '0.2'
     x_end_value: '37.0'
     x_label: '"sub-carrier"'
     x_start_value: '-36.0'

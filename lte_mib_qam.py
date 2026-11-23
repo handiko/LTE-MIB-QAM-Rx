@@ -76,7 +76,7 @@ class lte_mib_qam(gr.top_block, Qt.QWidget):
         self.grid_floor = grid_floor = 0
         self.gain = gain = 30
         self.f_lte = f_lte = 930.0e6
-        self.chan_taps = chan_taps = firdes.low_pass(1.0, rtl_rate, 600e3, 200e3, window.WIN_HAMMING)
+        self.chan_taps = chan_taps = firdes.low_pass(1.0, rtl_rate, 600e3, 300e3, window.WIN_HAMMING)
         self.cfo_hz = cfo_hz = 0
 
         ##################################################
@@ -225,7 +225,7 @@ class lte_mib_qam(gr.top_block, Qt.QWidget):
             None
         )
 
-        self.mras.set_update_time(0.10)
+        self.mras.set_update_time(0.04)
         self.mras.set_intensity_range(0, 5)
         self.mras.enable_grid(False)
         self.mras.enable_axis_labels(True)
@@ -258,25 +258,28 @@ class lte_mib_qam(gr.top_block, Qt.QWidget):
         self.mdbg = blocks.message_debug(True, gr.log_levels.info)
         self.m2str = pdu.pdu_to_tagged_stream(gr.types.float_t, 'packet_len')
         self.keep73 = blocks.keep_m_in_n(gr.sizeof_gr_complex, 73, 128, 28)
+        self.gt2p = pdu.tagged_stream_to_pdu(gr.types.float_t, 'packet_len')
+        self.gs2t = blocks.stream_to_tagged_stream(gr.sizeof_float, 1, (280 * 73), "packet_len")
+        self.gs2t.set_min_output_buffer(65536)
         self.gras = qtgui.time_raster_sink_f(
-            (73 * 1400),
+            1,
             280,
             73,
             [],
             [],
-            "Resource grid: 73 bins x 280 symbols (2 frames every 0.2 s)",
-            1,
+            "Resource grid: 73 bins x 280 symbols (2 consecutive frames, sf 0 at top)",
+            0,
             None
         )
 
-        self.gras.set_update_time(0.02)
+        self.gras.set_update_time(0.2)
         self.gras.set_intensity_range(10, 35)
         self.gras.enable_grid(False)
         self.gras.enable_axis_labels(True)
         self.gras.set_x_label("sub-carrier")
         self.gras.set_x_range(-36.0, 37.0)
         self.gras.set_y_label("OFDM symbol")
-        self.gras.set_y_range(0.0, 280.0)
+        self.gras.set_y_range(280.0, 0.0)
 
         labels = ['', '', '', '', '',
             '', '', '', '', '']
@@ -643,12 +646,14 @@ class lte_mib_qam(gr.top_block, Qt.QWidget):
         self.msg_connect((self.dec, 'modmap'), (self.m2str, 'pdus'))
         self.msg_connect((self.dec, 'text'), (self.mdbg, 'print'))
         self.msg_connect((self.dec, 'sync_ctrl'), (self.sync, 'ctrl'))
+        self.msg_connect((self.gt2p, 'pdus'), (self.gras, 'in'))
         self.connect((self.agc, 0), (self.spec, 0))
         self.connect((self.agc, 0), (self.sync, 0))
         self.connect((self.chan, 0), (self.rs, 0))
-        self.connect((self.gdb, 0), (self.gras, 0))
+        self.connect((self.gdb, 0), (self.gs2t, 0))
         self.connect((self.gdec, 0), (self.gmag, 0))
         self.connect((self.gmag, 0), (self.gdb, 0))
+        self.connect((self.gs2t, 0), (self.gt2p, 0))
         self.connect((self.keep73, 0), (self.gdec, 0))
         self.connect((self.keep73, 0), (self.s2v, 0))
         self.connect((self.m2str, 0), (self.mras, 0))
@@ -673,7 +678,7 @@ class lte_mib_qam(gr.top_block, Qt.QWidget):
 
     def set_rtl_rate(self, rtl_rate):
         self.rtl_rate = rtl_rate
-        self.set_chan_taps(firdes.low_pass(1.0, self.rtl_rate, 600e3, 200e3, window.WIN_HAMMING))
+        self.set_chan_taps(firdes.low_pass(1.0, self.rtl_rate, 600e3, 300e3, window.WIN_HAMMING))
         self.rtl.set_sample_rate(0, self.rtl_rate)
 
     def get_samp_rate(self):
