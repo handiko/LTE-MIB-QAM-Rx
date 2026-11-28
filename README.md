@@ -2,7 +2,7 @@
 
 *A 10-dollar RTL-SDR can't take in a whole LTE carrier: it's five times too narrow. But LTE keeps everything a phone needs to find a cell in the middle 1.08 MHz, and the scheduler drops user data there too. This is how my flowgraph `lte_mib_qam.grc` locks onto a Telkomsel LTE cell at 930 MHz, works out its identity and settings, and sorts the data it sees into QPSK, 16-QAM, 64-QAM and 256-QAM constellations. It also explains every line the console printed during my first eight-minute run.*
 
-![](screenshot.png)
+![](lte_dashboard_stitched.png)
 
 ---
 

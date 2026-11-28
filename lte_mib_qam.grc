@@ -80,7 +80,7 @@ blocks:
     gui_hint: 0,0,1,1
     label: LTE carrier centre [Hz]
     type: real
-    value: 930.0e6
+    value: 874.0e6
   states:
     bus_sink: false
     bus_source: false
@@ -97,10 +97,10 @@ blocks:
     min_len: '200'
     orient: QtCore.Qt.Horizontal
     rangeType: float
-    start: '0'
+    start: '0.0'
     step: '0.1'
     stop: '49.6'
-    value: '30'
+    value: '0.0'
     widget: counter_slider
   states:
     bus_sink: false
@@ -385,7 +385,7 @@ blocks:
     bus_sink: false
     bus_source: false
     bus_structure: null
-    coordinate: [400, 420]
+    coordinate: [368, 420.0]
     rotation: 0
     state: enabled
 - name: coth
@@ -934,7 +934,7 @@ blocks:
     comment: 'Offline: a 2.4 MS/s complex64 recording centred on the carrier.
 
       Enable this + Throttle, disable the RTL source.'
-    file: '"lte_2400k.cf32"'
+    file: C:\Users\Handiko\Documents\gqrx_20261126_114856_930000000_2400000_fc.raw
     length: '0'
     maxoutbuf: '0'
     minoutbuf: '0'
@@ -1875,7 +1875,7 @@ blocks:
     bus_sink: false
     bus_source: false
     bus_structure: null
-    coordinate: [600, 412]
+    coordinate: [608, 428.0]
     rotation: 0
     state: enabled
 - name: rtl
@@ -1899,7 +1899,7 @@ blocks:
     bus_sink: false
     bus_source: false
     bus_structure: null
-    coordinate: [8, 400]
+    coordinate: [48, 448.0]
     rotation: 0
     state: enabled
 - name: s2v
@@ -2079,7 +2079,7 @@ blocks:
     maximum: '0.1'
     maxoutbuf: '0'
     minoutbuf: '0'
-    samples_per_second: rtl_rate
+    samples_per_second: rtl_rate/2
     type: complex
     vlen: '1'
   states:

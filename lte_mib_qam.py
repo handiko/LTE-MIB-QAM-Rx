@@ -74,8 +74,8 @@ class lte_mib_qam(gr.top_block, Qt.QWidget):
         self.samp_rate = samp_rate = 1.92e6
         self.ppm = ppm = 34
         self.grid_floor = grid_floor = 0
-        self.gain = gain = 30
-        self.f_lte = f_lte = 930.0e6
+        self.gain = gain = 0.0
+        self.f_lte = f_lte = 874.0e6
         self.chan_taps = chan_taps = firdes.low_pass(1.0, rtl_rate, 600e3, 300e3, window.WIN_HAMMING)
         self.cfo_hz = cfo_hz = 0
 
@@ -94,7 +94,7 @@ class lte_mib_qam(gr.top_block, Qt.QWidget):
             self.top_grid_layout.setRowStretch(r, 1)
         for c in range(1, 2):
             self.top_grid_layout.setColumnStretch(c, 1)
-        self._gain_range = qtgui.Range(0, 49.6, 0.1, 30, 200)
+        self._gain_range = qtgui.Range(0.0, 49.6, 0.1, 0.0, 200)
         self._gain_win = qtgui.RangeWidget(self._gain_range, self.set_gain, "RTL gain [dB]", "counter_slider", float, QtCore.Qt.Horizontal)
         self.top_grid_layout.addWidget(self._gain_win, 0, 2, 1, 1)
         for r in range(0, 1):
