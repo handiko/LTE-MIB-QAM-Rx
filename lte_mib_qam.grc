@@ -80,7 +80,7 @@ blocks:
     gui_hint: 0,0,1,1
     label: LTE carrier centre [Hz]
     type: real
-    value: 874.0e6
+    value: 930.0e6
   states:
     bus_sink: false
     bus_source: false
@@ -923,6 +923,25 @@ blocks:
     bus_source: false
     bus_structure: null
     coordinate: [2020, 396]
+    rotation: 0
+    state: enabled
+- name: fosphor_qt_sink_c_0
+  id: fosphor_qt_sink_c
+  parameters:
+    affinity: ''
+    alias: ''
+    comment: ''
+    freq_center: f_lte
+    freq_span: samp_rate
+    gui_hint: 1,0,1,2
+    maxoutbuf: '0'
+    minoutbuf: '0'
+    wintype: window.WIN_BLACKMAN_hARRIS
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [1000, 672.0]
     rotation: 0
     state: enabled
 - name: fsrc
@@ -2000,7 +2019,7 @@ blocks:
     bus_structure: null
     coordinate: [1000, 560]
     rotation: 0
-    state: enabled
+    state: disabled
 - name: sync
   id: epy_block
   parameters:
@@ -2109,6 +2128,7 @@ blocks:
     state: enabled
 
 connections:
+- [agc, '0', fosphor_qt_sink_c_0, '0']
 - [agc, '0', spec, '0']
 - [agc, '0', sync, '0']
 - [chan, '0', rs, '0']

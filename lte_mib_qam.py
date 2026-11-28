@@ -11,19 +11,21 @@
 
 from PyQt5 import Qt
 from gnuradio import qtgui
+from PyQt5 import Qt
+import sip
+from gnuradio import fosphor
+from gnuradio.fft import window
 from PyQt5 import QtCore
 from gnuradio import analog
 from gnuradio import blocks
 from gnuradio import blocks, gr
 from gnuradio import eng_notation
 from gnuradio import fft
-from gnuradio.fft import window
 from gnuradio import filter
 from gnuradio.filter import firdes
 from gnuradio import gr
 import sys
 import signal
-from PyQt5 import Qt
 from argparse import ArgumentParser
 from gnuradio.eng_arg import eng_float, intx
 from gnuradio import gr, pdu
@@ -31,7 +33,6 @@ from gnuradio import soapy
 import lte_mib_qam_dec as dec  # embedded python block
 import lte_mib_qam_lte as lte  # embedded python module
 import lte_mib_qam_sync as sync  # embedded python block
-import sip
 
 
 
@@ -75,7 +76,7 @@ class lte_mib_qam(gr.top_block, Qt.QWidget):
         self.ppm = ppm = 34
         self.grid_floor = grid_floor = 0
         self.gain = gain = 0.0
-        self.f_lte = f_lte = 874.0e6
+        self.f_lte = f_lte = 930.0e6
         self.chan_taps = chan_taps = firdes.low_pass(1.0, rtl_rate, 600e3, 300e3, window.WIN_HAMMING)
         self.cfo_hz = cfo_hz = 0
 
@@ -124,53 +125,6 @@ class lte_mib_qam(gr.top_block, Qt.QWidget):
         self.v2s = blocks.vector_to_stream(gr.sizeof_gr_complex*1, 128)
         self.sync = sync.blk(lib=lte, verbose=True)
         self.sync.set_min_output_buffer(2048)
-        self.spec = qtgui.freq_sink_c(
-            2048, #size
-            window.WIN_BLACKMAN_hARRIS, #wintype
-            f_lte, #fc
-            samp_rate, #bw
-            "LTE carrier centre (1.92 MS/s)", #name
-            1,
-            None # parent
-        )
-        self.spec.set_update_time(0.10)
-        self.spec.set_y_axis((-110), 0)
-        self.spec.set_y_label('Relative Gain', 'dB')
-        self.spec.set_trigger_mode(qtgui.TRIG_MODE_FREE, 0.0, 0, "")
-        self.spec.enable_autoscale(False)
-        self.spec.enable_grid(True)
-        self.spec.set_fft_average(0.1)
-        self.spec.enable_axis_labels(True)
-        self.spec.enable_control_panel(False)
-        self.spec.set_fft_window_normalized(False)
-
-        self.spec.disable_legend()
-
-
-        labels = ['', '', '', '', '',
-            '', '', '', '', '']
-        widths = [1, 1, 1, 1, 1,
-            1, 1, 1, 1, 1]
-        colors = ["blue", "red", "green", "black", "cyan",
-            "magenta", "yellow", "dark red", "dark green", "dark blue"]
-        alphas = [1.0, 1.0, 1.0, 1.0, 1.0,
-            1.0, 1.0, 1.0, 1.0, 1.0]
-
-        for i in range(1):
-            if len(labels[i]) == 0:
-                self.spec.set_line_label(i, "Data {0}".format(i))
-            else:
-                self.spec.set_line_label(i, labels[i])
-            self.spec.set_line_width(i, widths[i])
-            self.spec.set_line_color(i, colors[i])
-            self.spec.set_line_alpha(i, alphas[i])
-
-        self._spec_win = sip.wrapinstance(self.spec.qwidget(), Qt.QWidget)
-        self.top_grid_layout.addWidget(self._spec_win, 1, 0, 1, 2)
-        for r in range(1, 2):
-            self.top_grid_layout.setRowStretch(r, 1)
-        for c in range(0, 2):
-            self.top_grid_layout.setColumnStretch(c, 1)
         self.s2v = blocks.stream_to_vector(gr.sizeof_gr_complex*1, 73)
         self.s2v.set_min_output_buffer(16384)
         self.rtl = None
@@ -305,6 +259,15 @@ class lte_mib_qam(gr.top_block, Qt.QWidget):
         self.gmag = blocks.complex_to_mag_squared(1)
         self.gdec = blocks.keep_m_in_n(gr.sizeof_gr_complex, (280 * 73), (2800 * 73), 0)
         self.gdb = blocks.nlog10_ff(10, 1, 0)
+        self.fosphor_qt_sink_c_0 = fosphor.qt_sink_c()
+        self.fosphor_qt_sink_c_0.set_fft_window(window.WIN_BLACKMAN_hARRIS)
+        self.fosphor_qt_sink_c_0.set_frequency_range(f_lte, samp_rate)
+        self._fosphor_qt_sink_c_0_win = sip.wrapinstance(self.fosphor_qt_sink_c_0.qwidget(), Qt.QWidget)
+        self.top_grid_layout.addWidget(self._fosphor_qt_sink_c_0_win, 1, 0, 1, 2)
+        for r in range(1, 2):
+            self.top_grid_layout.setRowStretch(r, 1)
+        for c in range(0, 2):
+            self.top_grid_layout.setColumnStretch(c, 1)
         self.dec = dec.blk(lib=lte, verbose=True)
         self.cq64 = qtgui.const_sink_c(
             1500, #size
@@ -647,7 +610,7 @@ class lte_mib_qam(gr.top_block, Qt.QWidget):
         self.msg_connect((self.dec, 'text'), (self.mdbg, 'print'))
         self.msg_connect((self.dec, 'sync_ctrl'), (self.sync, 'ctrl'))
         self.msg_connect((self.gt2p, 'pdus'), (self.gras, 'in'))
-        self.connect((self.agc, 0), (self.spec, 0))
+        self.connect((self.agc, 0), (self.fosphor_qt_sink_c_0, 0))
         self.connect((self.agc, 0), (self.sync, 0))
         self.connect((self.chan, 0), (self.rs, 0))
         self.connect((self.gdb, 0), (self.gs2t, 0))
@@ -686,7 +649,7 @@ class lte_mib_qam(gr.top_block, Qt.QWidget):
 
     def set_samp_rate(self, samp_rate):
         self.samp_rate = samp_rate
-        self.spec.set_frequency_range(self.f_lte, self.samp_rate)
+        self.fosphor_qt_sink_c_0.set_frequency_range(self.f_lte, self.samp_rate)
 
     def get_ppm(self):
         return self.ppm
@@ -715,8 +678,8 @@ class lte_mib_qam(gr.top_block, Qt.QWidget):
     def set_f_lte(self, f_lte):
         self.f_lte = f_lte
         Qt.QMetaObject.invokeMethod(self._f_lte_line_edit, "setText", Qt.Q_ARG("QString", eng_notation.num_to_str(self.f_lte)))
+        self.fosphor_qt_sink_c_0.set_frequency_range(self.f_lte, self.samp_rate)
         self.rtl.set_frequency(0, self.f_lte)
-        self.spec.set_frequency_range(self.f_lte, self.samp_rate)
 
     def get_chan_taps(self):
         return self.chan_taps
